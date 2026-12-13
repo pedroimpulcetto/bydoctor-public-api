@@ -15,9 +15,9 @@ https://mcp.bydoctor.com.br/mcp
 
 ## Criar a chave
 
-Em **Automação → API e Webhooks**, crie uma chave nova e marque **Usar com assistentes de IA (MCP)**. Só uma chave com essa opção funciona no MCP; as demais recebem uma recusa que explica como criar uma nova. Chaves com a opção aparecem com a marca **IA** na lista.
+Não existe uma chave especial para IA: qualquer chave da clínica funciona no MCP, criada em **Automação → API e Webhooks**.
 
-Ao marcar a opção, a clínica confirma que entende o seguinte: os dados de cadastro de pacientes e da agenda que o assistente consultar serão enviados ao fornecedor de IA que a clínica escolheu, que pode processá-los fora do Brasil. A escolha do fornecedor e essa transferência são de responsabilidade da clínica, como controladora dos dados (LGPD).
+Ao criar a chave, a clínica confirma que decide onde ela será conectada (sistemas próprios, softwares de terceiros ou assistentes de IA, como Claude ou ChatGPT) e que os dados de pacientes acessados por ela serão enviados para lá, possivelmente para fora do Brasil. A escolha e essa transferência são de responsabilidade da clínica, como controladora dos dados (LGPD).
 
 <Note>
 A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes de fechar a janela.
@@ -29,7 +29,7 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
   <Accordion title="Claude">
     1. Abra **Configurações → Conectores → Adicionar conector personalizado**.
     2. Cole o endereço `https://mcp.bydoctor.com.br/mcp`.
-    3. Em autenticação, escolha **Chave de API** (ou, se essa opção não aparecer, um cabeçalho de requisição chamado `Authorization`) e digite `Bearer ` seguido da chave com a marca IA.
+    3. Em autenticação, escolha **Chave de API** (ou, se essa opção não aparecer, um cabeçalho de requisição chamado `Authorization`) e digite `Bearer ` seguido da sua chave de API.
   </Accordion>
   <Accordion title="Claude Code">
     ```bash
@@ -60,7 +60,7 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
 
 Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com uma chave **Somente leitura**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com **Acesso total**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
 
-Por isso, para assistentes, recomendamos uma chave somente leitura. Se a clínica escolher Acesso total, acompanhe a atividade da chave, onde cada chamada do assistente aparece com o canal **Assistente de IA**.
+Por isso, para assistentes, recomendamos uma chave somente leitura. Se a clínica escolher Acesso total, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
 
 ## Limites
 
