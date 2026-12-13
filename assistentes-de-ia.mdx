@@ -1,0 +1,77 @@
+---
+title: "Assistentes de IA (MCP)"
+description: "Conectar Claude, ChatGPT, Cursor ou outro assistente à agenda da clínica com uma chave de API, sem instalar nada."
+---
+
+## O que é
+
+O ByDoctor oferece um servidor [MCP](https://modelcontextprotocol.io) (Model Context Protocol) em:
+
+```
+https://mcp.bydoctor.com.br/mcp
+```
+
+É a mesma API pública, usada por um assistente de IA em vez de um sistema seu. O assistente usa uma chave de API da clínica, com os mesmos escopos, os mesmos [limites de uso](/autenticacao#limites-de-uso-rate-limits) e a mesma [atividade da chave](/autenticacao#atividade-da-chave). Não há nada para instalar nem servidor para manter: basta colar o endereço e a chave no assistente.
+
+## Criar a chave
+
+Em **Automação → API e Webhooks**, crie uma chave nova e marque **Usar com assistentes de IA (MCP)**. Só uma chave com essa opção funciona no MCP; as demais recebem uma recusa que explica como criar uma nova. Chaves com a opção aparecem com a marca **IA** na lista.
+
+Ao marcar a opção, a clínica confirma que entende o seguinte: os dados de cadastro de pacientes e da agenda que o assistente consultar serão enviados ao fornecedor de IA que a clínica escolheu, que pode processá-los fora do Brasil. A escolha do fornecedor e essa transferência são de responsabilidade da clínica, como controladora dos dados (LGPD).
+
+<Note>
+A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes de fechar a janela.
+</Note>
+
+## Conectar o assistente
+
+<AccordionGroup>
+  <Accordion title="Claude">
+    1. Abra **Configurações → Conectores → Adicionar conector personalizado**.
+    2. Cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em autenticação, escolha **Chave de API** (ou, se essa opção não aparecer, um cabeçalho de requisição chamado `Authorization`) e digite `Bearer ` seguido da chave com a marca IA.
+  </Accordion>
+  <Accordion title="Claude Code">
+    ```bash
+    claude mcp add --transport http bydoctor https://mcp.bydoctor.com.br/mcp \
+      --header "Authorization: Bearer SUA_CHAVE"
+    ```
+  </Accordion>
+  <Accordion title="Cursor">
+    Adicione ao `mcp.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "bydoctor": {
+          "url": "https://mcp.bydoctor.com.br/mcp",
+          "headers": { "Authorization": "Bearer SUA_CHAVE" }
+        }
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="Outro cliente">
+    Transporte Streamable HTTP, com o cabeçalho `Authorization: Bearer <chave>`.
+  </Accordion>
+</AccordionGroup>
+
+## Prefira uma chave somente leitura
+
+Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com uma chave **Somente leitura**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com **Acesso total**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
+
+Por isso, para assistentes, recomendamos uma chave somente leitura. Se a clínica escolher Acesso total, acompanhe a atividade da chave, onde cada chamada do assistente aparece com o canal **Assistente de IA**.
+
+## Limites
+
+Os limites são os mesmos da API e são contados juntos: uma chamada pelo assistente gasta o mesmo orçamento que uma chamada REST com a mesma chave. A ferramenta `me_retrieve` (ou `GET /me`) mostra a chave em uso, a clínica e os limites dela.
+
+## O que o assistente não pode fazer
+
+- Ver prontuário, prescrições, pagamentos ou qualquer conteúdo clínico. Esses dados não existem na API.
+- Apagar qualquer coisa. Não existe exclusão: agendamentos são cancelados e bloqueios de agenda são desativados, e os dois continuam consultáveis.
+- Fazer algo que os escopos da chave não permitem.
+
+## Nomes das ferramentas
+
+Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list` e `appointments_create`. Os parâmetros são os mesmos da operação. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
