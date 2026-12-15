@@ -41,11 +41,15 @@ Nenhuma rota tem barra final. Não há escrita: pagamentos, contas e baixas são
 | `/cash-flow` | `date_to` até 180 dias depois de `date_from` |
 | `/income-statement` | 12 meses, contados por mês inteiro |
 
-Um período acima do limite, ou com `date_to` antes de `date_from`, responde `400` em `date_to`:
+Um período acima do limite, ou com `date_to` antes de `date_from`, responde `400` em `date_to`. Por exemplo, em `/finance-summary`, `/delinquency` e `/account-statement`:
 
 ```json
 { "date_to": ["The period must span at most 366 days (date_from to date_to, inclusive)."] }
 ```
+
+Em `/cash-flow`, a mensagem é `date_to must be at most 180 days after date_from.`; em `/income-statement`, `The period must span at most 12 months (date_from to date_to, by month).`
+
+Um ano fora de 1900 a 2200 responde `400` no campo, por exemplo `{ "date_from": ["date_from must be between the years 1900 and 2200."] }`.
 
 As listas não têm limite de período.
 
@@ -292,7 +296,7 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 | Parâmetro | Tipo | Descrição |
 |---|---|---|
 | `date_from`, `date_to` | `date` | Obrigatórios. Período, até 366 dias. |
-| `professional_id` | `integer` | Opcional. Restringe tudo ao dinheiro atribuído a esse profissional. Aceita quem já saiu da clínica. |
+| `professional_id` | `integer` | Opcional. Filtra por um profissional; veja abaixo o que muda em cada bloco. Aceita quem já saiu da clínica. |
 
 O que cada valor quer dizer:
 
@@ -301,7 +305,15 @@ O que cada valor quer dizer:
 - **`by_bank_account`**: `bank_account_id` é o que [`/account-statement`](#extrato-de-uma-conta) aceita; `null` com `label` `Sem conta informada` para o recebido sem conta.
 - **`by_professional`** é rateado pelas linhas da comanda. A venda de pacotes entra em `received` e em `by_origin`, mas não aqui, então a soma desta lista pode ser menor que `received.gross`.
 - **`by_origin`**: `appointments` (atendimentos), `packages` (venda de pacotes) ou `other`.
+- **`by_procedure`** não soma `received`: deixa de fora as linhas sem atendimento (produtos, itens avulsos), a venda de pacotes e as baixas de contas sem atendimento vinculado.
 - **`average_ticket`** é a receita de consultas do período (por competência) dividida pelos atendimentos realizados no período. Não deriva de `received`. `value` é `null` sem atendimentos realizados.
+
+Com `professional_id`, os blocos não medem a mesma coisa:
+
+- **A receita do profissional é `by_professional`**: a parte dele em cada pagamento e baixa, rateada pelas linhas da comanda.
+- **`received`, `by_payment_method` e `by_bank_account`** trazem o valor inteiro de cada pagamento de uma comanda em que ele tem uma linha, mesmo dividida com outros profissionais, e de cada baixa de conta a receber vinculada a um atendimento dele. **Não os some entre profissionais**: um pagamento de R$ 500 numa comanda com Dr. A (R$ 200) e Dr. B (R$ 300) dá `received.gross` `500.00` no filtro de cada um, e `by_professional` `200.00` e `300.00`.
+- **`by_procedure` e `by_origin`** trazem a parte dele nos pagamentos e o valor inteiro das baixas vinculadas a um atendimento dele; `packages` e `other` ficam zerados.
+- **`average_ticket`** divide a receita de consultas lançada para ele (a de uma comanda dividida com outro profissional não é lançada para ninguém e fica de fora) pelos atendimentos realizados dele.
 
 ## Fluxo de caixa
 
@@ -345,7 +357,7 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 | `record_id` | `integer` ou `null` | A conta em `/payables/{id}` ou `/receivables/{id}`, o período de repasse, a sangria ou suprimento, ou a conta bancária do saldo de abertura. `null` em `payment`, `scheduled_appointments` e `other`. |
 | `description` | `string` | Em `payable` e `receivable`, a descrição da conta; em `commission`, `Repasse <referência do período>`; em `cash_movement`, o texto fixo acima; em `opening_balance`, `Saldo de abertura - <nome da conta>`; nas outras, um texto fixo do aplicativo. |
 | `category` | `string` ou `null` | Código da categoria (`category.code`), só em `payable` e `receivable`. |
-| `count` | `integer` ou `null` | Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. |
+| `count` | `integer` ou `null` | Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. Em `payment`, inclui os pagamentos do dia que foram cancelados (o valor já os desconta). |
 | `signed_amount` | `string` | Positivo entra, negativo sai. |
 | `running_balance` | `string` | Saldo acumulado depois desta linha. |
 | `is_gross` | `boolean` | `true` nas consultas agendadas. |

@@ -985,7 +985,7 @@
         "type": "object"
       },
       "PublicByProcedure": {
-        "description": "Recebido por tipo de atendimento.",
+        "description": "Recebido por tipo de atendimento. Não soma `received`: deixa de fora as linhas sem atendimento\n(produtos, itens avulsos), a venda de pacotes e as baixas de contas sem atendimento vinculado.",
         "properties": {
           "appointment_type_id": {
             "description": "`id` do tipo de atendimento, o de `GET /appointment-types` (que lista só os ativos).",
@@ -1186,7 +1186,7 @@
             "type": "string"
           },
           "count": {
-            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. `null` nas outras origens.",
+            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. Em `payment`, inclui os pagamentos do dia que foram cancelados (o valor já os desconta). `null` nas outras origens.",
             "nullable": true,
             "type": "integer"
           },
@@ -2564,7 +2564,7 @@
         "type": "object"
       },
       "PublicReceived": {
-        "description": "Total recebido no período: a soma de `by_payment_method`.",
+        "description": "Total recebido no período: a soma de `by_payment_method`. Com `professional_id`, traz o valor inteiro de\ncada pagamento de uma comanda em que o profissional tem uma linha, mesmo dividida com outros profissionais:\nnão some entre profissionais; a receita dele é `by_professional`.",
         "properties": {
           "count": {
             "description": "Quantidade de pagamentos e baixas.",
@@ -2681,7 +2681,7 @@
             "type": "string"
           },
           "count": {
-            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. `null` nas outras origens.",
+            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. Em `payment`, inclui os pagamentos do dia que foram cancelados (o valor já os desconta). `null` nas outras origens.",
             "nullable": true,
             "type": "integer"
           },
@@ -3714,7 +3714,7 @@
     },
     "/api/public/v1/finance-summary": {
       "get": {
-        "description": "Quanto a clínica recebeu no período, por forma de pagamento, conta bancária, profissional, procedimento e origem, e o ticket médio: os números da Visão geral do app. Os valores são dinheiro recebido no período (data do pagamento ou da baixa), brutos antes das taxas de cartão, com `fees` e `net` onde o app os mostra. A venda de pacotes entra nos totais e em `by_origin`, mas não em `by_professional`. O ticket médio usa a receita de consultas e os atendimentos realizados no período, por isso não deriva de `received`. `by_bank_account` traz os `bank_account_id` que `/account-statement` aceita. Com `professional_id`, tudo se restringe ao dinheiro atribuído a esse profissional. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias. Requer o escopo `finance:read`.",
+        "description": "Quanto a clínica recebeu no período, por forma de pagamento, conta bancária, profissional, procedimento e origem, e o ticket médio: os números da Visão geral do app. Os valores são dinheiro recebido no período (data do pagamento ou da baixa), brutos antes das taxas de cartão, com `fees` e `net` onde o app os mostra. A venda de pacotes entra nos totais e em `by_origin`, mas não em `by_professional`. O ticket médio usa a receita de consultas e os atendimentos realizados no período, por isso não deriva de `received`. `by_bank_account` traz os `bank_account_id` que `/account-statement` aceita. `by_procedure` não soma `received`: deixa de fora as linhas sem atendimento (produtos, itens avulsos), a venda de pacotes e as baixas de contas sem atendimento vinculado. Com `professional_id`, a receita do profissional é `by_professional`: a parte dele em cada pagamento e baixa, rateada pelas linhas da comanda. Já `received`, `by_payment_method` e `by_bank_account` trazem o valor inteiro de cada pagamento de uma comanda em que ele tem uma linha, mesmo dividida com outros profissionais, e de cada baixa de conta a receber vinculada a um atendimento dele; não os some entre profissionais: um pagamento de R$ 500 numa comanda de dois profissionais aparece inteiro no filtro de cada um. `by_procedure` e `by_origin` trazem a parte dele nos pagamentos e o valor inteiro das baixas vinculadas a um atendimento dele; `packages` e `other` ficam zerados. `average_ticket` divide a receita de consultas lançada para ele (a de uma comanda dividida com outro profissional não é lançada para ninguém e fica de fora) pelos atendimentos realizados dele. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias. Requer o escopo `finance:read`.",
         "operationId": "finance_summary_retrieve",
         "parameters": [
           {
@@ -3738,7 +3738,7 @@
             }
           },
           {
-            "description": "Restringe ao dinheiro atribuído a um profissional: `id` de qualquer membro da clínica, ativo ou não (os de `GET /professionals` e quem já saiu).",
+            "description": "Filtra por um profissional: `id` de qualquer membro da clínica, ativo ou não (os de `GET /professionals` e quem já saiu). A receita dele é `by_professional`. `received`, `by_payment_method` e `by_bank_account` trazem o valor inteiro dos pagamentos de comandas divididas com outros profissionais: não os some entre profissionais.",
             "in": "query",
             "name": "professional_id",
             "schema": {
