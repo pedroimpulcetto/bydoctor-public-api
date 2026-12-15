@@ -84,3 +84,5 @@ Os limites são os mesmos da API e são contados juntos: uma chamada pelo assist
 ## Nomes das ferramentas
 
 Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list`, `appointments_create` e `finance_summary_retrieve`. Os parâmetros são os mesmos da operação. Nas listas, `next` e `previous` trazem só o cursor (na API REST, trazem a URL completa): passe esse valor no parâmetro `cursor`. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
+
+Um argumento que a ferramenta não conhece é recusado, com a lista dos aceitos, e cada filtro aceita um valor por chamada. Assim o assistente corrige a chamada em vez de responder com dados que não foram filtrados.

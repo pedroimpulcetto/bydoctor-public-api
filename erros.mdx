@@ -102,10 +102,12 @@ Os parâmetros de [`GET /availability`](/disponibilidade) e [`GET /working-hours
 | `order` | `Unknown order. Use one of: updated_at, start_at.` |
 | `start_date` | `start_date cannot be after end_date.` |
 | `end_date` | `end_date must be at most 92 days after start_date.` (lista de agendamentos) |
+| `end_date` | `end_date cannot be before start_date.` (lista de bloqueios de agenda) |
+| `date_to` | `date_to cannot be before date_from.` (listas e relatórios do financeiro) |
 | `active` | `Use "true" or "false".` |
 | `cpf`, `phone` | As mesmas mensagens da escrita de pacientes. |
 
-Parâmetros que a rota não conhece são ignorados, não recusados. Confira o nome do filtro se o resultado não mudar.
+Parâmetros que a rota não conhece são ignorados, não recusados. Confira o nome do filtro se o resultado não mudar. No MCP é diferente: um argumento desconhecido é recusado, com a lista dos aceitos.
 
 ## 401, 403 e 404
 

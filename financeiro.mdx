@@ -28,7 +28,7 @@ Nenhuma rota tem barra final. Não há escrita: pagamentos, contas e baixas são
 ## Regras comuns
 
 - **Dinheiro é texto** com duas casas decimais e ponto: `"150.00"`, `"-80.00"`. Não converta para número de ponto flutuante antes de somar.
-- **Datas** são `YYYY-MM-DD`, no fuso horário da clínica. `date_from` e `date_to` são inclusivos.
+- **Datas** são `YYYY-MM-DD`, no fuso horário da clínica. `date_from` e `date_to` são inclusivos, e `date_to` antes de `date_from` responde `400`.
 - **Listas** (`/payments`, `/payables`, `/receivables`) têm o mesmo formato paginado das outras (`next`, `previous`, `results`), com `cursor` e `page_size` (padrão 50, máximo 100). `date_from` e `date_to` são opcionais nelas.
 - **Relatórios** (`/finance-summary`, `/cash-flow`, `/income-statement`, `/delinquency`, `/account-statement`) devolvem um objeto só e exigem `date_from` e `date_to`.
 - **Pacientes** aparecem só pelo `id` e pelo nome, mesmo numa chave com Pacientes em **Sem acesso**.
