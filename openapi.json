@@ -876,6 +876,101 @@
         ],
         "type": "object"
       },
+      "PublicMe": {
+        "properties": {
+          "clinic": {
+            "$ref": "#/components/schemas/PublicMeClinic"
+          },
+          "key": {
+            "$ref": "#/components/schemas/PublicMeKey"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PublicMeLimits"
+          }
+        },
+        "required": [
+          "clinic",
+          "key",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "PublicMeClinic": {
+        "properties": {
+          "name": {
+            "description": "Nome da clínica.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "Fuso horário da clínica (IANA), ex.: `America/Sao_Paulo`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "PublicMeKey": {
+        "properties": {
+          "expires_at": {
+            "description": "Quando a chave deixa de valer, no horário local da clínica; `null` se não expira.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Nome dado à chave na criação.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "Início visível da chave, para reconhecê-la sem expor o segredo.",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Escopos que a chave tem.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "expires_at",
+          "name",
+          "prefix",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "PublicMeLimits": {
+        "properties": {
+          "requests_per_day": {
+            "description": "Requisições por dia (todas).",
+            "type": "integer"
+          },
+          "requests_per_minute": {
+            "description": "Requisições por minuto (todas).",
+            "type": "integer"
+          },
+          "writes_per_day": {
+            "description": "Escritas por dia (POST e PATCH).",
+            "type": "integer"
+          },
+          "writes_per_minute": {
+            "description": "Escritas por minuto (POST e PATCH).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests_per_day",
+          "requests_per_minute",
+          "writes_per_day",
+          "writes_per_minute"
+        ],
+        "type": "object"
+      },
       "PublicNotificationReasonEnum": {
         "enum": [
           "patient_has_no_phone",
@@ -1133,7 +1228,7 @@
     }
   },
   "info": {
-    "description": "API REST somente leitura de agendamentos e webhooks em tempo real para integrações de clínicas.",
+    "description": "API REST para integrações de clínicas: agendamentos, pacientes, bloqueios de agenda, horários e catálogos, com webhooks em tempo real. Cada chave de API pertence a uma clínica e acessa apenas os dados dela, dentro das permissões (escopos) escolhidas na criação da chave.",
     "title": "ByDoctor Public API",
     "version": "v1"
   },
@@ -1190,7 +1285,8 @@
         "summary": "Listar tipos de atendimento",
         "tags": [
           "appointment-types"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/appointment-types/{id}": {
@@ -1228,12 +1324,13 @@
         "summary": "Consultar um tipo de atendimento",
         "tags": [
           "appointment-types"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/appointments": {
       "get": {
-        "description": "Retorna os agendamentos da clínica em ordem crescente de atualização (`updated_at` mais antigo primeiro), ou do início mais antigo ao mais recente com `order=start_at` (um cursor só vale na ordem em que foi emitido), com paginação por cursor — siga `next` até o fim para obter tudo. Use `updated_since` para sincronizar apenas o que mudou desde a última consulta: agendamentos cancelados continuam aparecendo com `status: \"cancelled\"` em vez de desaparecerem da lista.",
+        "description": "Retorna os agendamentos da clínica em ordem crescente de atualização (`updated_at` mais antigo primeiro), ou do início mais antigo ao mais recente com `order=start_at` (um cursor só vale na ordem em que foi emitido), com paginação por cursor — siga `next` até o fim para obter tudo. Use `updated_since` para sincronizar apenas o que mudou desde a última consulta: agendamentos cancelados continuam aparecendo com `status: \"cancelled\"` em vez de desaparecerem da lista. Requer o escopo `appointments:read`.",
         "operationId": "appointments_list",
         "parameters": [
           {
@@ -1361,7 +1458,8 @@
         "summary": "Listar agendamentos",
         "tags": [
           "appointments"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       },
       "post": {
         "description": "Cria um agendamento presencial com `status: \"scheduled\"` e `origin: \"api\"`, no tipo de atendimento informado em `appointment_type_id` — um que o profissional atende (veja `GET /appointment-types?professional_id=`) — e com o pagador Particular da clínica; o valor e a duração vêm da tabela de preços e atendimentos. Requer o escopo `appointments:write`. Envie `Idempotency-Key` para poder repetir a chamada com segurança. Responde `409` com `code` `slot_blocked` (bloqueio de agenda em qualquer parte do intervalo), `outside_working_hours` (o intervalo sai dos horários de atendimento do profissional para o tipo; `shifts` lista os horários do dia e `allow_overlap` não dispensa essa regra), `appointment_overlap` (o profissional já tem atendimento no intervalo; `overlaps` lista os horários — repita com `allow_overlap: true` para encaixar) ou `room_required` (a clínica exige sala e a grade do profissional não tem sala padrão para o horário). O corpo da resposta é o mesmo objeto de `GET`.",
@@ -1416,12 +1514,13 @@
         "summary": "Criar um agendamento",
         "tags": [
           "appointments"
-        ]
+        ],
+        "x-required-scope": "appointments:write"
       }
     },
     "/api/public/v1/appointments/{public_id}": {
       "get": {
-        "description": "Retorna um único agendamento pelo seu `id` (UUID) — guarde-o como chave estrangeira do agendamento no seu sistema.",
+        "description": "Retorna um único agendamento pelo seu `id` (UUID) — guarde-o como chave estrangeira do agendamento no seu sistema. Requer o escopo `appointments:read`.",
         "operationId": "appointments_retrieve",
         "parameters": [
           {
@@ -1454,7 +1553,8 @@
         "summary": "Consultar um agendamento",
         "tags": [
           "appointments"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       },
       "patch": {
         "description": "Altera apenas os campos enviados. Só agendamentos presenciais com `status` `scheduled` ou `confirmed` podem ser alterados; a partir de `confirmed`, apenas `status` pode mudar. Requer o escopo `appointments:write`. Responde `409` com `code` `appointment_status_locked`, `appointment_finalized` (prontuário já preenchido), `appointment_cancelled`, `appointment_requested` (solicitação de paciente, resolvida no aplicativo), `modality_unsupported` (teleconsulta), `slot_blocked`, `outside_working_hours` (o novo horário sai dos horários de atendimento do profissional; `shifts` lista os do dia), `appointment_overlap` (repita com `allow_overlap: true` para encaixar), `room_required`, `appointment_historic_conflict` (troca de profissional com prontuário já preenchido), `type_not_offered` (o novo profissional não atende o tipo deste agendamento) ou `healthplan_conflict` (o novo profissional não atende o convênio deste agendamento: faça pelo aplicativo).",
@@ -1509,13 +1609,14 @@
         "summary": "Alterar um agendamento",
         "tags": [
           "appointments"
-        ]
+        ],
+        "x-required-scope": "appointments:write"
       }
     },
     "/api/public/v1/appointments/{public_id}/cancel": {
       "post": {
         "description": "Cancela o agendamento e devolve o objeto com `status: \"cancelled\"`. Idempotente: cancelar de novo responde `200` com o mesmo objeto. Requer o escopo `appointments:write`. Mesmas recusas `409` da alteração.",
-        "operationId": "appointments_cancel_create",
+        "operationId": "appointments_cancel",
         "parameters": [
           {
             "in": "path",
@@ -1547,7 +1648,8 @@
         "summary": "Cancelar um agendamento",
         "tags": [
           "appointments"
-        ]
+        ],
+        "x-required-scope": "appointments:write"
       }
     },
     "/api/public/v1/availability": {
@@ -1613,7 +1715,8 @@
         "summary": "Consultar horários livres",
         "tags": [
           "availability"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/calendar-blocks": {
@@ -1683,7 +1786,8 @@
         "summary": "Listar bloqueios de agenda",
         "tags": [
           "calendar-blocks"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       },
       "post": {
         "description": "Cria um bloqueio de agenda de um profissional: o dia inteiro (`full_day`) ou um intervalo (`time_range`, com `start_time` e `end_time`). O bloqueio pode cair sobre agendamentos já existentes, que ficam como estão: liste os agendamentos do dia com `GET /appointments` antes de bloquear. Bloqueios recorrentes não existem na API: crie um por dia, em loop. Nada é apagado: para remover um bloqueio use `POST /calendar-blocks/{id}/deactivate`, e só o aplicativo o reativa. Requer o escopo `calendar_blocks:write`. Envie `Idempotency-Key` para poder repetir a chamada com segurança.",
@@ -1738,7 +1842,8 @@
         "summary": "Criar um bloqueio de agenda",
         "tags": [
           "calendar-blocks"
-        ]
+        ],
+        "x-required-scope": "calendar_blocks:write"
       }
     },
     "/api/public/v1/calendar-blocks/{id}": {
@@ -1776,7 +1881,8 @@
         "summary": "Consultar um bloqueio de agenda",
         "tags": [
           "calendar-blocks"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       },
       "patch": {
         "description": "Altera apenas os campos enviados; `reason: null` apaga o motivo. Já `null` em `start_time` ou `end_time` é ignorado, e num bloqueio `full_day` os horários enviados também são ignorados. Um bloqueio desativado responde `409` com `code` `calendar_block_inactive`: só o aplicativo o reativa. Requer o escopo `calendar_blocks:write`.",
@@ -1831,13 +1937,14 @@
         "summary": "Alterar um bloqueio de agenda",
         "tags": [
           "calendar-blocks"
-        ]
+        ],
+        "x-required-scope": "calendar_blocks:write"
       }
     },
     "/api/public/v1/calendar-blocks/{id}/deactivate": {
       "post": {
         "description": "Desativa o bloqueio, que deixa de impedir agendamentos e sai da lista, mas continua respondendo pelo `id` com `active: false`. Pode ser repetido sem efeito. Nada é apagado. Requer o escopo `calendar_blocks:write`.",
-        "operationId": "calendar_blocks_deactivate_create",
+        "operationId": "calendar_blocks_deactivate",
         "parameters": [
           {
             "in": "path",
@@ -1869,7 +1976,8 @@
         "summary": "Desativar um bloqueio de agenda",
         "tags": [
           "calendar-blocks"
-        ]
+        ],
+        "x-required-scope": "calendar_blocks:write"
       }
     },
     "/api/public/v1/health-plans": {
@@ -1923,7 +2031,8 @@
         "summary": "Listar convênios",
         "tags": [
           "health-plans"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/health-plans/{id}": {
@@ -1961,7 +2070,36 @@
         "summary": "Consultar um convênio",
         "tags": [
           "health-plans"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
+      }
+    },
+    "/api/public/v1/me": {
+      "get": {
+        "description": "Devolve a clínica (nome e fuso horário) e a chave que fez a chamada: nome, prefixo, escopos, validade e limites de requisições. Não exige escopo: qualquer chave válida pode chamar. Use para confirmar que a integração está conectada e descobrir o que a chave pode fazer. Não devolve dados de pacientes.",
+        "operationId": "me_retrieve",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMe"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar a chave em uso",
+        "tags": [
+          "me"
+        ],
+        "x-required-scope": null
       }
     },
     "/api/public/v1/patients": {
@@ -2048,7 +2186,8 @@
         "summary": "Listar pacientes",
         "tags": [
           "patients"
-        ]
+        ],
+        "x-required-scope": "patients:read"
       },
       "post": {
         "description": "Cria um paciente e devolve o objeto com o `id` a usar como `patient_id` em `POST /appointments`. Requer o escopo `patients:write`. Envie `Idempotency-Key` para poder repetir a chamada com segurança. Responde `409` com `code` `patient_cpf_exists` quando outro paciente da clínica já tem o mesmo CPF: busque-o com `GET /patients?cpf=`. CPF, e-mail, data de nascimento e sexo são gravados, mas não voltam na resposta.",
@@ -2103,7 +2242,8 @@
         "summary": "Criar um paciente",
         "tags": [
           "patients"
-        ]
+        ],
+        "x-required-scope": "patients:write"
       }
     },
     "/api/public/v1/patients/{id}": {
@@ -2141,7 +2281,8 @@
         "summary": "Consultar um paciente",
         "tags": [
           "patients"
-        ]
+        ],
+        "x-required-scope": "patients:read"
       },
       "patch": {
         "description": "Altera apenas os campos enviados; `null` apaga `phone`, `email`, `cpf` ou `birth_date`. Requer o escopo `patients:write`. Responde `409` com `code` `patient_cpf_exists` quando o CPF pertence a outro paciente da clínica.",
@@ -2196,7 +2337,8 @@
         "summary": "Alterar um paciente",
         "tags": [
           "patients"
-        ]
+        ],
+        "x-required-scope": "patients:write"
       }
     },
     "/api/public/v1/professionals": {
@@ -2243,7 +2385,8 @@
         "summary": "Listar profissionais",
         "tags": [
           "professionals"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/professionals/{id}": {
@@ -2281,7 +2424,8 @@
         "summary": "Consultar um profissional",
         "tags": [
           "professionals"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/rooms": {
@@ -2328,7 +2472,8 @@
         "summary": "Listar salas",
         "tags": [
           "rooms"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/rooms/{id}": {
@@ -2366,7 +2511,8 @@
         "summary": "Consultar uma sala",
         "tags": [
           "rooms"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     },
     "/api/public/v1/working-hours": {
@@ -2431,7 +2577,8 @@
         "summary": "Consultar horários de atendimento",
         "tags": [
           "working-hours"
-        ]
+        ],
+        "x-required-scope": "appointments:read"
       }
     }
   },
