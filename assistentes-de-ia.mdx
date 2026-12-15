@@ -1,6 +1,6 @@
 ---
 title: "Assistentes de IA (MCP)"
-description: "Conectar Claude, ChatGPT, Cursor ou outro assistente à agenda da clínica com uma chave de API, sem instalar nada."
+description: "Conectar Claude, Claude Code, Cursor ou outro assistente compatível à agenda da clínica com uma chave de API, sem instalar nada."
 ---
 
 ## O que é
@@ -27,9 +27,12 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
 
 <AccordionGroup>
   <Accordion title="Claude">
-    1. Abra **Configurações → Conectores → Adicionar conector personalizado**.
-    2. Cole o endereço `https://mcp.bydoctor.com.br/mcp`.
-    3. Em autenticação, escolha **Chave de API** (ou, se essa opção não aparecer, um cabeçalho de requisição chamado `Authorization`) e digite `Bearer ` seguido da sua chave de API.
+    1. Abra **Personalizar → Conectores → Adicionar → Adicionar conector personalizado**. Nos planos Team e Enterprise, quem adiciona é o proprietário da conta, em **Configurações da organização → Conectores**, e todos os membros passam a usar a mesma chave.
+    2. Cole o endereço `https://mcp.bydoctor.com.br/mcp` e continue.
+    3. Na forma de login, escolha **Chave de API**, mantenha **Authorization: Bearer** e cole **somente a sua chave**: o Claude acrescenta a palavra `Bearer` sozinho.
+    4. Se **Chave de API** não aparecer, escolha **Sem login** e adicione um cabeçalho de requisição chamado `Authorization` com o valor `Bearer SUA_CHAVE`.
+
+    Os nomes dos botões podem variar conforme a versão do Claude. Para trocar a chave depois, remova o conector e adicione de novo.
   </Accordion>
   <Accordion title="Claude Code">
     ```bash
@@ -56,6 +59,10 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
   </Accordion>
 </AccordionGroup>
 
+<Note>
+O ChatGPT ainda não é compatível: ele só conecta por login, e não com uma chave de API.
+</Note>
+
 ## Prefira uma chave somente leitura
 
 Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com uma chave **Somente leitura**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com **Acesso total**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
@@ -74,4 +81,4 @@ Os limites são os mesmos da API e são contados juntos: uma chamada pelo assist
 
 ## Nomes das ferramentas
 
-Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list` e `appointments_create`. Os parâmetros são os mesmos da operação. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
+Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list` e `appointments_create`. Os parâmetros são os mesmos da operação. Nas listas, `next` e `previous` trazem só o cursor (na API REST, trazem a URL completa): passe esse valor no parâmetro `cursor`. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
