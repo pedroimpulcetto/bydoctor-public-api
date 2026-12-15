@@ -19,14 +19,20 @@ A chave tem duas partes separadas por um ponto: um identificador de prefixo (`bd
 
 ## Escopos
 
-Na criação, em **Automação → API e Webhooks**, você escolhe o acesso da chave:
+Na criação, em **Automação → API e Webhooks**, você escolhe o acesso da chave por área. Cada área fica em **Sem acesso**, **Ver** ou **Ver e alterar**:
 
-| Acesso | Escopos |
-|---|---|
-| **Somente leitura** | `appointments:read` e `patients:read` |
-| **Acesso total** | Os dois de leitura, mais `appointments:write`, `patients:write` e `calendar_blocks:write` |
+| Área | Ver | Ver e alterar |
+|---|---|---|
+| **Agenda e bloqueios** | `appointments:read` | Mais `appointments:write` e `calendar_blocks:write` |
+| **Pacientes** | `patients:read` | Mais `patients:write` |
+| **Financeiro** | `finance:read` | Não existe: o financeiro é só leitura |
 
-`notifications:send` não faz parte de nenhum dos dois: ele é sempre escolhido à parte, em uma chave de Acesso total, porque a mensagem chega a um paciente.
+- A chave nasce com Agenda e bloqueios e Pacientes em **Ver** e Financeiro em **Sem acesso**. **Liberar consulta de tudo** põe em **Ver** cada área que estava sem acesso e que você pode liberar.
+- `notifications:send` é a caixa **Avisar o paciente por WhatsApp ao agendar**. Ela só aparece com Agenda e bloqueios em **Ver e alterar**, porque a mensagem chega a um paciente.
+- Agenda e bloqueios em **Sem acesso** também tira profissionais, salas, tipos de atendimento e convênios, que usam `appointments:read`.
+- Só quem já vê o financeiro no aplicativo pode liberar a área Financeiro. Para os outros, a linha aparece desativada, e a API recusa a criação com `400`.
+- O nome do paciente aparece no financeiro mesmo numa chave com Pacientes em **Sem acesso**.
+- Escolha pelo menos uma área.
 
 Uma rota exige exatamente um escopo; uma chave sem ele recebe `403 Forbidden`.
 
@@ -37,19 +43,20 @@ Uma rota exige exatamente um escopo; uma chave sem ele recebe `403 Forbidden`.
 | `patients:read` | `GET /patients` e `GET /patients/{id}` |
 | `patients:write` | `POST /patients` e `PATCH /patients/{id}` |
 | `calendar_blocks:write` | `POST /calendar-blocks`, `PATCH /calendar-blocks/{id}` e `POST /calendar-blocks/{id}/deactivate` |
+| `finance:read` | As leituras do [financeiro](/financeiro): `/payments`, `/payables`, `/receivables`, `/finance-summary`, `/cash-flow`, `/income-statement`, `/delinquency` e `/account-statement` |
 | `notifications:send` | Usar `notify_patient: true` em `POST /appointments`, que envia ao paciente a mensagem de "agendamento criado" por WhatsApp. Veja [Avisar o paciente](/agendamentos#avisar-o-paciente-notify_patient). |
 
-Por padrão uma chave nasce **somente leitura**; a escrita é concedida por chave, de forma explícita.
+Por padrão uma chave nasce só com **Ver** em Agenda e bloqueios e em Pacientes; a escrita e o financeiro são concedidos por chave, de forma explícita.
 
 <Warning>
-  As permissões de uma chave não podem ser alteradas depois de criada. Para usar `calendar_blocks:write` ou `notifications:send` em uma integração que já tem chave, crie uma chave nova com esses acessos, troque-a na integração e revogue a antiga.
+  As permissões de uma chave não podem ser alteradas depois de criada. Para usar `calendar_blocks:write`, `notifications:send` ou `finance:read` em uma integração que já tem chave, crie uma chave nova com esses acessos, troque-a na integração e revogue a antiga.
 </Warning>
 
 As leituras novas (`/availability`, `/working-hours`, `/calendar-blocks` e `/health-plans`) exigem só `appointments:read`. Uma chave que já lê agendamentos lê essas rotas sem ser recriada.
 
 Uma chave sem o escopo recebe `403` com a mensagem `This API key does not have the "patients:write" scope.`, nomeando o escopo que falta. Chave ausente, mal formatada, inválida, revogada ou expirada recebe `401` com o motivo; veja [Erros](/erros#401-403-e-404).
 
-Uma chave existente nunca ganha um escopo novo. Chaves criadas antes da escrita existir continuam somente leitura. Chaves criadas antes dos [pacientes](/pacientes) existirem não têm os escopos de pacientes. Nenhuma chave criada antes de `calendar_blocks:write` e `notifications:send` existirem tem esses dois escopos, nem as de Acesso total.
+Uma chave existente nunca ganha um escopo novo. Chaves criadas antes da escrita existir continuam somente leitura. Chaves criadas antes dos [pacientes](/pacientes) existirem não têm os escopos de pacientes. Nenhuma chave criada antes de `calendar_blocks:write` e `notifications:send` existirem tem esses dois escopos, mesmo as que já podiam escrever. Nenhuma chave criada antes do financeiro tem `finance:read`.
 
 ## Revogação e expiração
 
@@ -83,7 +90,7 @@ As escritas também ficam assinadas pela chave no histórico do registro alterad
 
 ## Segurança
 
-Uma chave de API concede acesso a dados de pacientes e de agendamentos, que são dados de saúde. Trate-a como qualquer outro segredo de produção:
+Uma chave de API concede acesso a dados de pacientes e de agendamentos, que são dados de saúde, e ao financeiro da clínica, se tiver essa área. Trate-a como qualquer outro segredo de produção:
 
 - Armazene em um cofre de segredos (secrets manager), nunca em código-fonte versionado.
 - Nunca exponha a chave em código do lado do cliente (browser, app mobile) — toda chamada deve partir de um backend seu.

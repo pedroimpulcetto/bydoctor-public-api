@@ -116,7 +116,7 @@ Parâmetros que a rota não conhece são ignorados, não recusados. Confira o no
 | `401` | `Invalid API key. Check it was copied whole, or create a new one in Automação → API e Webhooks.` |
 | `401` | `API key is revoked or expired. Create a new one in Automação → API e Webhooks.` |
 | `403` | `This API key does not have the "patients:write" scope.` (com o escopo que falta: o da rota, ou `notifications:send` em uma criação com `notify_patient: true`) |
-| `404` | `No patient with this id in your clinic.` (com o recurso da rota: `appointment`, `patient`, `professional`, `room`, `appointment type`, `health plan`, `calendar block`) |
+| `404` | `No patient with this id in your clinic.` (com o recurso da rota: `appointment`, `patient`, `professional`, `room`, `appointment type`, `health plan`, `calendar block`, `payment`, `payable`, `receivable`, `bank account`) |
 | `404` | `Invalid cursor` (cursor de paginação inválido, ou emitido com outro `order`) |
 
 As mensagens de `401` ainda citam "Minha Clínica". No aplicativo, a aba fica em **Automação → API e Webhooks**.

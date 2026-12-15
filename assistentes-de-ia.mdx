@@ -1,6 +1,6 @@
 ---
 title: "Assistentes de IA (MCP)"
-description: "Conectar Claude, Claude Code, Cursor ou outro assistente compatível à agenda da clínica com uma chave de API, sem instalar nada."
+description: "Conectar Claude, Claude Code, Cursor ou outro assistente compatível à agenda e ao financeiro da clínica com uma chave de API, sem instalar nada."
 ---
 
 ## O que é
@@ -63,11 +63,11 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
 O ChatGPT ainda não é compatível: ele só conecta por login, e não com uma chave de API.
 </Note>
 
-## Prefira uma chave somente leitura
+## Prefira uma chave que só consulta
 
-Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com uma chave **Somente leitura**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com **Acesso total**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
+Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com todas as áreas em **Ver** ou **Sem acesso**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com uma área em **Ver e alterar**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
 
-Por isso, para assistentes, recomendamos uma chave somente leitura. Se a clínica escolher Acesso total, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
+Por isso, para assistentes, recomendamos uma chave sem **Ver e alterar**. Libere só as áreas que o assistente precisa: para perguntas sobre dinheiro, **Financeiro** em **Ver**. Se a clínica escolher **Ver e alterar**, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
 
 ## Limites
 
@@ -75,10 +75,12 @@ Os limites são os mesmos da API e são contados juntos: uma chamada pelo assist
 
 ## O que o assistente não pode fazer
 
-- Ver prontuário, prescrições, pagamentos ou qualquer conteúdo clínico. Esses dados não existem na API.
+- Ver prontuário, prescrições ou qualquer conteúdo clínico. Esses dados não existem na API.
+- Ver o [financeiro](/financeiro) sem a área Financeiro na chave. Sem ela, as ferramentas do financeiro nem aparecem para o assistente.
+- Lançar ou alterar pagamentos e contas. O financeiro é só leitura.
 - Apagar qualquer coisa. Não existe exclusão: agendamentos são cancelados e bloqueios de agenda são desativados, e os dois continuam consultáveis.
 - Fazer algo que os escopos da chave não permitem.
 
 ## Nomes das ferramentas
 
-Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list` e `appointments_create`. Os parâmetros são os mesmos da operação. Nas listas, `next` e `previous` trazem só o cursor (na API REST, trazem a URL completa): passe esse valor no parâmetro `cursor`. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
+Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list`, `appointments_create` e `finance_summary_retrieve`. Os parâmetros são os mesmos da operação. Nas listas, `next` e `previous` trazem só o cursor (na API REST, trazem a URL completa): passe esse valor no parâmetro `cursor`. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.

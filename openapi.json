@@ -34,6 +34,11 @@
         ],
         "type": "string"
       },
+      "NullEnum": {
+        "enum": [
+          null
+        ]
+      },
       "OriginEnum": {
         "description": "* `staff` - Equipe\n* `patient_booking` - Agendamento online\n* `api` - API pública",
         "enum": [
@@ -173,6 +178,58 @@
         ],
         "type": "object"
       },
+      "PaginatedPublicPayableRowList": {
+        "properties": {
+          "next": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/payables?cursor=cD00ODY%3D",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/payables?cursor=cj0xJnA9NDg3",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPayableRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedPublicPaymentList": {
+        "properties": {
+          "next": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/payments?cursor=cD00ODY%3D",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/payments?cursor=cj0xJnA9NDg3",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPayment"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedPublicProfessionalList": {
         "properties": {
           "next": {
@@ -190,6 +247,32 @@
           "results": {
             "items": {
               "$ref": "#/components/schemas/PublicProfessional"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedPublicReceivableRowList": {
+        "properties": {
+          "next": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/receivables?cursor=cD00ODY%3D",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "example": "https://api.bydoctor.com.br/api/public/v1/receivables?cursor=cj0xJnA9NDg3",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PublicReceivableRow"
             },
             "type": "array"
           }
@@ -382,6 +465,35 @@
           "id",
           "name",
           "specialty"
+        ],
+        "type": "object"
+      },
+      "PublicAccountStatement": {
+        "description": "Extrato de uma conta, como a tela Extrato do app.",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/PublicStatementAccount"
+          },
+          "closing_balance": {
+            "description": "Saldo da conta ao fim de `date_to`. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PublicStatementEntry"
+            },
+            "type": "array"
+          },
+          "opening_balance": {
+            "description": "Saldo da conta ao fim do dia anterior a `date_from`. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "closing_balance",
+          "entries",
+          "opening_balance"
         ],
         "type": "object"
       },
@@ -734,6 +846,196 @@
         ],
         "type": "object"
       },
+      "PublicAverageTicket": {
+        "description": "Ticket médio: receita de consultas do período dividida pelos atendimentos realizados no período.",
+        "properties": {
+          "appointment_count": {
+            "description": "Atendimentos realizados no período.",
+            "type": "integer"
+          },
+          "revenue": {
+            "description": "Receita de consultas do período (competência). Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Ticket médio. `null` sem atendimentos realizados. Texto com duas casas decimais, ex.: `150.00`.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointment_count",
+          "revenue",
+          "value"
+        ],
+        "type": "object"
+      },
+      "PublicBankAccountRef": {
+        "description": "Conta bancária da clínica.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "description": "Nome da conta como a clínica o cadastrou.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "PublicByBankAccount": {
+        "description": "Recebido por conta bancária de destino.",
+        "properties": {
+          "bank_account_id": {
+            "description": "`id` da conta, o mesmo que `/account-statement` aceita. `null`: recebido sem conta informada.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "fees": {
+            "description": "Taxas de cartão. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "gross": {
+            "description": "Valor bruto. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Nome da conta como a clínica o cadastrou, ou `Sem conta informada`.",
+            "type": "string"
+          },
+          "net": {
+            "description": "Valor líquido. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_account_id",
+          "fees",
+          "gross",
+          "label",
+          "net"
+        ],
+        "type": "object"
+      },
+      "PublicByOrigin": {
+        "description": "Recebido por origem: atendimentos, venda de pacotes ou outros.",
+        "properties": {
+          "count": {
+            "description": "Quantidade de pagamentos e baixas.",
+            "type": "integer"
+          },
+          "gross": {
+            "description": "Valor bruto. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/PublicRevenueOriginEnum"
+          }
+        },
+        "required": [
+          "count",
+          "gross",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "PublicByPaymentMethod": {
+        "description": "Recebido por forma de pagamento.",
+        "properties": {
+          "count": {
+            "description": "Quantidade de pagamentos e baixas.",
+            "type": "integer"
+          },
+          "fees": {
+            "description": "Taxas de cartão. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "gross": {
+            "description": "Valor bruto. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "method": {
+            "description": "Forma de pagamento. `null`: baixa antiga sem forma informada.\n\n* `pix` - pix\n* `credit_card` - credit_card\n* `debit_card` - debit_card\n* `cash` - cash\n* `bank_transfer` - bank_transfer\n* `other` - other",
+            "nullable": true,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicPaymentMethodEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
+            ]
+          },
+          "net": {
+            "description": "Valor líquido. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "fees",
+          "gross",
+          "method",
+          "net"
+        ],
+        "type": "object"
+      },
+      "PublicByProcedure": {
+        "description": "Recebido por tipo de atendimento.",
+        "properties": {
+          "appointment_type_id": {
+            "description": "`id` do tipo de atendimento, o de `GET /appointment-types` (que lista só os ativos).",
+            "type": "integer"
+          },
+          "count": {
+            "description": "Quantidade de pagamentos e baixas.",
+            "type": "integer"
+          },
+          "gross": {
+            "description": "Valor bruto. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Nome do tipo de atendimento.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointment_type_id",
+          "count",
+          "gross",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicByProfessional": {
+        "description": "Recebido por profissional, rateado pelas linhas da comanda.",
+        "properties": {
+          "gross": {
+            "description": "Valor bruto atribuído ao profissional. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Nome do profissional como o app mostra (o e-mail, se não tiver nome).",
+            "type": "string"
+          },
+          "professional_id": {
+            "description": "`null`: sem profissional vinculado.",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gross",
+          "name",
+          "professional_id"
+        ],
+        "type": "object"
+      },
       "PublicCalendarBlock": {
         "description": "Bloqueio de agenda: um dia inteiro ou um intervalo em que o profissional não atende.",
         "properties": {
@@ -855,6 +1157,330 @@
         ],
         "type": "string"
       },
+      "PublicCashFlow": {
+        "description": "Fluxo de caixa do período, como a tela Fluxo de caixa do app.",
+        "properties": {
+          "balance_today": {
+            "description": "Saldo real hoje, somando todas as contas bancárias e o caixa. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCashFlowEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "balance_today",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "PublicCashFlowEntry": {
+        "description": "Uma linha do fluxo de caixa: realizada ou projetada.",
+        "properties": {
+          "category": {
+            "description": "Código da categoria no plano de contas, o `category.code` de `/payables` e `/receivables`. Só em `payable` e `receivable`; `null` nas outras.",
+            "nullable": true,
+            "type": "string"
+          },
+          "count": {
+            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. `null` nas outras origens.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "date": {
+            "description": "Dia da linha, no fuso da clínica. Uma parcela projetada já vencida aparece no dia de hoje; o vencimento está em `due_date`.",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da linha. Em `payable` e `receivable`, a descrição da conta como a clínica a digitou; em `commission`, `Repasse <referência do período>`; em `cash_movement`, `Sangria do caixa` ou `Suprimento do caixa`; em `opening_balance`, `Saldo de abertura - <nome da conta bancária>`; nas outras, um texto fixo do app.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "due_date": {
+            "description": "Vencimento, nas linhas de `payable` e `receivable`. `null` nas outras.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "is_gross": {
+            "description": "`true` nas consultas agendadas: valor bruto, antes das taxas de cartão.",
+            "type": "boolean"
+          },
+          "is_overdue": {
+            "description": "`true` numa parcela projetada que venceu antes de hoje.",
+            "type": "boolean"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCashFlowKindEnum"
+              }
+            ],
+            "description": "`realized`: dinheiro que já entrou ou saiu. `projected`: o que ainda se espera.\n\n* `realized` - realized\n* `projected` - projected"
+          },
+          "record_id": {
+            "description": "`id` do registro de origem: a conta em `/payables/{id}` ou `/receivables/{id}`, o período de repasse, a movimentação de caixa ou a conta bancária do saldo de abertura. `null` em `payment`, `scheduled_appointments` e `other`.",
+            "nullable": true,
+            "readOnly": true,
+            "type": "integer"
+          },
+          "running_balance": {
+            "description": "Saldo acumulado depois desta linha. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "signed_amount": {
+            "description": "Valor com sinal: positivo entra, negativo sai. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCashSourceEnum"
+              }
+            ],
+            "description": "Origem da linha: `payment` (pagamentos de pacientes do dia, somados), `payable` e `receivable` (conta a pagar e a receber), `commission` (repasse a profissional), `cash_movement` (sangria ou suprimento do caixa), `opening_balance` (saldo de abertura de uma conta bancária), `scheduled_appointments` (consultas agendadas, só projetadas) ou `other` (outro lançamento).\n\n* `scheduled_appointments` - scheduled_appointments\n* `payment` - payment\n* `payable` - payable\n* `receivable` - receivable\n* `commission` - commission\n* `cash_movement` - cash_movement\n* `opening_balance` - opening_balance\n* `other` - other"
+          }
+        },
+        "required": [
+          "category",
+          "count",
+          "date",
+          "description",
+          "due_date",
+          "is_gross",
+          "is_overdue",
+          "kind",
+          "record_id",
+          "running_balance",
+          "signed_amount",
+          "source"
+        ],
+        "type": "object"
+      },
+      "PublicCashFlowKindEnum": {
+        "description": "* `realized` - realized\n* `projected` - projected",
+        "enum": [
+          "realized",
+          "projected"
+        ],
+        "type": "string"
+      },
+      "PublicCashSourceEnum": {
+        "description": "* `scheduled_appointments` - scheduled_appointments\n* `payment` - payment\n* `payable` - payable\n* `receivable` - receivable\n* `commission` - commission\n* `cash_movement` - cash_movement\n* `opening_balance` - opening_balance\n* `other` - other",
+        "enum": [
+          "scheduled_appointments",
+          "payment",
+          "payable",
+          "receivable",
+          "commission",
+          "cash_movement",
+          "opening_balance",
+          "other"
+        ],
+        "type": "string"
+      },
+      "PublicCashSummary": {
+        "description": "Resumo de caixa de um mês.",
+        "properties": {
+          "closing": {
+            "description": "Saldo real ao fim do mês. Pode diferir de `opening + inflows - outflows`: sangrias, suprimentos e saldos de abertura mudam o saldo e não entram nessas somas. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "inflows": {
+            "description": "Entradas: pagamentos de pacientes (líquidos) e baixas de contas a receber. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "month": {
+            "description": "Primeiro dia do mês.",
+            "format": "date",
+            "type": "string"
+          },
+          "opening": {
+            "description": "Saldo real de todas as contas e do caixa ao fim do mês anterior. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "outflows": {
+            "description": "Saídas: baixas de contas a pagar e repasses pagos. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "closing",
+          "inflows",
+          "month",
+          "opening",
+          "outflows"
+        ],
+        "type": "object"
+      },
+      "PublicCategoryRef": {
+        "description": "Categoria do plano de contas da clínica.",
+        "properties": {
+          "code": {
+            "description": "Código no plano de contas, ex.: `5.2.1`. É o valor do filtro `category`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Nome da categoria, como a clínica o vê.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicDebtor": {
+        "description": "Um devedor: o paciente, ou o pagador informado na conta.",
+        "properties": {
+          "count": {
+            "description": "Quantas parcelas com vencimento no período já venceram.",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Nome do paciente, ou o pagador digitado na conta, ou `Outros` quando nenhum foi informado.",
+            "type": "string"
+          },
+          "patient_id": {
+            "description": "`id` do paciente. `null`: conta sem paciente vinculado.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "total": {
+            "description": "Quanto falta receber das parcelas com vencimento no período que já venceram. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "name",
+          "patient_id",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PublicDelinquency": {
+        "description": "Inadimplência no período, como a tela Inadimplência do app.",
+        "properties": {
+          "by_month": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMonthTotal"
+            },
+            "type": "array"
+          },
+          "overdue_count": {
+            "description": "Quantas parcelas com vencimento no período venceram antes de hoje.",
+            "type": "integer"
+          },
+          "overdue_rate": {
+            "description": "`overdue_total` em percentual de `total_due`, ex.: `12.50`. `null` quando `total_due` é zero.",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "overdue_total": {
+            "description": "Quanto falta receber das parcelas com vencimento no período que venceram antes de hoje. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "top_debtors": {
+            "items": {
+              "$ref": "#/components/schemas/PublicDebtor"
+            },
+            "type": "array"
+          },
+          "total_due": {
+            "description": "Quanto falta receber de todas as parcelas com vencimento no período, vencidas ou não. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by_month",
+          "overdue_count",
+          "overdue_rate",
+          "overdue_total",
+          "top_debtors",
+          "total_due"
+        ],
+        "type": "object"
+      },
+      "PublicEntryStatusEnum": {
+        "description": "* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled",
+        "enum": [
+          "open",
+          "partial",
+          "paid",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "PublicFinanceSummary": {
+        "description": "Resumo financeiro do período, como a Visão geral do app.",
+        "properties": {
+          "average_ticket": {
+            "$ref": "#/components/schemas/PublicAverageTicket"
+          },
+          "by_bank_account": {
+            "items": {
+              "$ref": "#/components/schemas/PublicByBankAccount"
+            },
+            "type": "array"
+          },
+          "by_origin": {
+            "items": {
+              "$ref": "#/components/schemas/PublicByOrigin"
+            },
+            "type": "array"
+          },
+          "by_payment_method": {
+            "items": {
+              "$ref": "#/components/schemas/PublicByPaymentMethod"
+            },
+            "type": "array"
+          },
+          "by_procedure": {
+            "items": {
+              "$ref": "#/components/schemas/PublicByProcedure"
+            },
+            "type": "array"
+          },
+          "by_professional": {
+            "items": {
+              "$ref": "#/components/schemas/PublicByProfessional"
+            },
+            "type": "array"
+          },
+          "date_from": {
+            "description": "Primeiro dia do período consultado.",
+            "format": "date",
+            "type": "string"
+          },
+          "date_to": {
+            "description": "Último dia do período consultado (inclusive).",
+            "format": "date",
+            "type": "string"
+          },
+          "received": {
+            "$ref": "#/components/schemas/PublicReceived"
+          }
+        },
+        "required": [
+          "average_ticket",
+          "by_bank_account",
+          "by_origin",
+          "by_payment_method",
+          "by_procedure",
+          "by_professional",
+          "date_from",
+          "date_to",
+          "received"
+        ],
+        "type": "object"
+      },
       "PublicHealthPlan": {
         "description": "Convênio ativo da clínica. Informativo: `POST /appointments` sempre agenda como Particular.",
         "properties": {
@@ -873,6 +1499,263 @@
           "id",
           "is_particular",
           "name"
+        ],
+        "type": "object"
+      },
+      "PublicIncomeBasisEnum": {
+        "description": "* `cash` - cash\n* `accrual` - accrual",
+        "enum": [
+          "cash",
+          "accrual"
+        ],
+        "type": "string"
+      },
+      "PublicIncomeLine": {
+        "description": "Uma linha da DRE, com o detalhamento por categoria quando houver.",
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/PublicIncomeLineChild"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicIncomeLineKeyEnum"
+              }
+            ],
+            "description": "Identificador estável da linha.\n\n* `gross_revenue` - gross_revenue\n* `taxes` - taxes\n* `discounts` - discounts\n* `net_revenue` - net_revenue\n* `direct_costs` - direct_costs\n* `gross_profit` - gross_profit\n* `operating_expenses` - operating_expenses\n* `operating_result` - operating_result\n* `financial_expenses` - financial_expenses\n* `card_fees` - card_fees\n* `interest_and_fines_paid` - interest_and_fines_paid\n* `other_income` - other_income\n* `rent_and_other_income` - rent_and_other_income\n* `interest_and_fines_received` - interest_and_fines_received\n* `discounts_obtained` - discounts_obtained\n* `net_result` - net_result\n* `rent` - rent\n* `salaries` - salaries\n* `materials` - materials\n* `equipment` - equipment\n* `tax_payments` - tax_payments\n* `marketing` - marketing\n* `software` - software\n* `services` - services\n* `other_expenses` - other_expenses"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicIncomeLineKindEnum"
+              }
+            ],
+            "description": "`item`: valores lançados. `subtotal`: resultado das linhas acima (receita líquida, lucro...).\n\n* `item` - item\n* `subtotal` - subtotal"
+          },
+          "name": {
+            "description": "Nome da linha como o app a mostra.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "percent_of_revenue": {
+            "description": "`total` em percentual da receita bruta do período, ex.: `42.50`. `null` quando não há receita bruta.",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "total": {
+            "description": "Soma dos meses. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "values": {
+            "description": "Um valor por mês de `months`, na mesma ordem.",
+            "items": {
+              "description": "Valor do mês. Texto com duas casas decimais, ex.: `150.00`.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "children",
+          "key",
+          "kind",
+          "name",
+          "percent_of_revenue",
+          "total",
+          "values"
+        ],
+        "type": "object"
+      },
+      "PublicIncomeLineChild": {
+        "description": "Uma linha da DRE.",
+        "properties": {
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicIncomeLineKeyEnum"
+              }
+            ],
+            "description": "Identificador estável da linha.\n\n* `gross_revenue` - gross_revenue\n* `taxes` - taxes\n* `discounts` - discounts\n* `net_revenue` - net_revenue\n* `direct_costs` - direct_costs\n* `gross_profit` - gross_profit\n* `operating_expenses` - operating_expenses\n* `operating_result` - operating_result\n* `financial_expenses` - financial_expenses\n* `card_fees` - card_fees\n* `interest_and_fines_paid` - interest_and_fines_paid\n* `other_income` - other_income\n* `rent_and_other_income` - rent_and_other_income\n* `interest_and_fines_received` - interest_and_fines_received\n* `discounts_obtained` - discounts_obtained\n* `net_result` - net_result\n* `rent` - rent\n* `salaries` - salaries\n* `materials` - materials\n* `equipment` - equipment\n* `tax_payments` - tax_payments\n* `marketing` - marketing\n* `software` - software\n* `services` - services\n* `other_expenses` - other_expenses"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicIncomeLineKindEnum"
+              }
+            ],
+            "description": "`item`: valores lançados. `subtotal`: resultado das linhas acima (receita líquida, lucro...).\n\n* `item` - item\n* `subtotal` - subtotal"
+          },
+          "name": {
+            "description": "Nome da linha como o app a mostra.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "percent_of_revenue": {
+            "description": "`total` em percentual da receita bruta do período, ex.: `42.50`. `null` quando não há receita bruta.",
+            "nullable": true,
+            "readOnly": true,
+            "type": "string"
+          },
+          "total": {
+            "description": "Soma dos meses. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "values": {
+            "description": "Um valor por mês de `months`, na mesma ordem.",
+            "items": {
+              "description": "Valor do mês. Texto com duas casas decimais, ex.: `150.00`.",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "percent_of_revenue",
+          "total",
+          "values"
+        ],
+        "type": "object"
+      },
+      "PublicIncomeLineKeyEnum": {
+        "description": "* `gross_revenue` - gross_revenue\n* `taxes` - taxes\n* `discounts` - discounts\n* `net_revenue` - net_revenue\n* `direct_costs` - direct_costs\n* `gross_profit` - gross_profit\n* `operating_expenses` - operating_expenses\n* `operating_result` - operating_result\n* `financial_expenses` - financial_expenses\n* `card_fees` - card_fees\n* `interest_and_fines_paid` - interest_and_fines_paid\n* `other_income` - other_income\n* `rent_and_other_income` - rent_and_other_income\n* `interest_and_fines_received` - interest_and_fines_received\n* `discounts_obtained` - discounts_obtained\n* `net_result` - net_result\n* `rent` - rent\n* `salaries` - salaries\n* `materials` - materials\n* `equipment` - equipment\n* `tax_payments` - tax_payments\n* `marketing` - marketing\n* `software` - software\n* `services` - services\n* `other_expenses` - other_expenses",
+        "enum": [
+          "gross_revenue",
+          "taxes",
+          "discounts",
+          "net_revenue",
+          "direct_costs",
+          "gross_profit",
+          "operating_expenses",
+          "operating_result",
+          "financial_expenses",
+          "card_fees",
+          "interest_and_fines_paid",
+          "other_income",
+          "rent_and_other_income",
+          "interest_and_fines_received",
+          "discounts_obtained",
+          "net_result",
+          "rent",
+          "salaries",
+          "materials",
+          "equipment",
+          "tax_payments",
+          "marketing",
+          "software",
+          "services",
+          "other_expenses"
+        ],
+        "type": "string"
+      },
+      "PublicIncomeLineKindEnum": {
+        "description": "* `item` - item\n* `subtotal` - subtotal",
+        "enum": [
+          "item",
+          "subtotal"
+        ],
+        "type": "string"
+      },
+      "PublicIncomeStatement": {
+        "description": "DRE gerencial da clínica, mês a mês.",
+        "properties": {
+          "basis": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicIncomeBasisEnum"
+              }
+            ],
+            "description": "O regime usado nas linhas.\n\n* `cash` - cash\n* `accrual` - accrual"
+          },
+          "cash_summary": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCashSummary"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PublicIncomeLine"
+            },
+            "type": "array"
+          },
+          "months": {
+            "description": "Primeiro dia de cada mês, em ordem.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "cash_summary",
+          "lines",
+          "months"
+        ],
+        "type": "object"
+      },
+      "PublicInstallment": {
+        "description": "Uma parcela de uma conta.",
+        "properties": {
+          "amount": {
+            "description": "Valor da parcela. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "Vencimento da parcela.",
+            "format": "date",
+            "type": "string"
+          },
+          "installment_number": {
+            "description": "Número da parcela, a partir de 1.",
+            "type": "integer"
+          },
+          "is_overdue": {
+            "description": "`true` quando a parcela está `open` ou `partial` e venceu antes de hoje, no fuso da clínica.",
+            "type": "boolean"
+          },
+          "last_paid_on": {
+            "description": "Dia da baixa mais recente desta parcela. `null`: nenhuma baixa.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "paid_amount": {
+            "description": "Quanto da parcela já foi baixado: soma das baixas não estornadas, pelo valor abatido da parcela (antes de juros, multa e desconto). Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "remaining_amount": {
+            "description": "Quanto falta baixar: valor menos o já baixado. `0.00` em conta cancelada. Texto com duas casas decimais, ex.: `150.00`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicEntryStatusEnum"
+              }
+            ],
+            "description": "Situação da parcela: `open` (nada baixado), `partial` (baixada em parte), `paid` (quitada) ou `cancelled` (a conta foi cancelada). Atraso não é uma situação: veja `is_overdue`.\n\n* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled"
+          }
+        },
+        "required": [
+          "amount",
+          "due_date",
+          "installment_number",
+          "is_overdue",
+          "last_paid_on",
+          "paid_amount",
+          "remaining_amount",
+          "status"
         ],
         "type": "object"
       },
@@ -968,6 +1851,25 @@
           "requests_per_minute",
           "writes_per_day",
           "writes_per_minute"
+        ],
+        "type": "object"
+      },
+      "PublicMonthTotal": {
+        "description": "Total em atraso pelo mês de vencimento.",
+        "properties": {
+          "month": {
+            "description": "Primeiro dia do mês de vencimento.",
+            "format": "date",
+            "type": "string"
+          },
+          "total": {
+            "description": "Quanto falta receber das parcelas vencidas nesse mês. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "total"
         ],
         "type": "object"
       },
@@ -1101,6 +2003,330 @@
         ],
         "type": "object"
       },
+      "PublicPatientRef": {
+        "description": "Paciente: apenas o `id` e o nome.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicPayable": {
+        "description": "Conta a pagar, com as parcelas.",
+        "properties": {
+          "amount": {
+            "description": "Valor total da conta. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankAccountRef"
+              }
+            ],
+            "description": "Conta bancária informada na conta. `null`: nenhuma.",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/PublicCategoryRef"
+          },
+          "competence_date": {
+            "description": "Data de competência: o mês em que a conta entra no resultado (DRE).",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da conta, como a clínica a digitou.",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "installment_count": {
+            "description": "Quantas parcelas a conta tem.",
+            "type": "integer"
+          },
+          "installments": {
+            "description": "As parcelas do plano atual, por número.",
+            "items": {
+              "$ref": "#/components/schemas/PublicInstallment"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPayableOriginEnum"
+              }
+            ],
+            "description": "De onde a conta veio: `manual` (lançada pela clínica) ou `stock_entry` (entrada de estoque).\n\n* `manual` - manual\n* `stock_entry` - stock_entry"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicEntryStatusEnum"
+              }
+            ],
+            "description": "Situação da conta: `open`, `partial` (alguma baixa), `paid` (quitada) ou `cancelled`.\n\n* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled"
+          },
+          "supplier_name": {
+            "description": "Fornecedor, como a clínica o digitou. Vazio se não informado.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "bank_account",
+          "category",
+          "competence_date",
+          "description",
+          "id",
+          "installment_count",
+          "installments",
+          "origin",
+          "status",
+          "supplier_name"
+        ],
+        "type": "object"
+      },
+      "PublicPayableOriginEnum": {
+        "description": "* `manual` - manual\n* `stock_entry` - stock_entry",
+        "enum": [
+          "manual",
+          "stock_entry"
+        ],
+        "type": "string"
+      },
+      "PublicPayableRow": {
+        "description": "Uma parcela de conta a pagar, com os dados da conta.",
+        "properties": {
+          "amount": {
+            "description": "Valor da parcela. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankAccountRef"
+              }
+            ],
+            "description": "Conta bancária informada na conta. `null`: nenhuma.",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/PublicCategoryRef"
+          },
+          "competence_date": {
+            "description": "Data de competência: o mês em que a conta entra no resultado (DRE).",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da conta, como a clínica a digitou.",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "Vencimento da parcela.",
+            "format": "date",
+            "type": "string"
+          },
+          "installment_count": {
+            "description": "Quantas parcelas a conta tem.",
+            "type": "integer"
+          },
+          "installment_number": {
+            "description": "Número da parcela, a partir de 1.",
+            "type": "integer"
+          },
+          "is_overdue": {
+            "description": "`true` quando a parcela está `open` ou `partial` e venceu antes de hoje, no fuso da clínica.",
+            "type": "boolean"
+          },
+          "last_paid_on": {
+            "description": "Dia da baixa mais recente desta parcela. `null`: nenhuma baixa.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPayableOriginEnum"
+              }
+            ],
+            "description": "De onde a conta veio: `manual` (lançada pela clínica) ou `stock_entry` (entrada de estoque).\n\n* `manual` - manual\n* `stock_entry` - stock_entry"
+          },
+          "paid_amount": {
+            "description": "Quanto da parcela já foi baixado: soma das baixas não estornadas, pelo valor abatido da parcela (antes de juros, multa e desconto). Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "payable_id": {
+            "description": "`id` da conta: abre `/payables/{id}`.",
+            "type": "integer"
+          },
+          "remaining_amount": {
+            "description": "Quanto falta baixar: valor menos o já baixado. `0.00` em conta cancelada. Texto com duas casas decimais, ex.: `150.00`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicEntryStatusEnum"
+              }
+            ],
+            "description": "Situação da parcela: `open` (nada baixado), `partial` (baixada em parte), `paid` (quitada) ou `cancelled` (a conta foi cancelada). Atraso não é uma situação: veja `is_overdue`.\n\n* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled"
+          },
+          "supplier_name": {
+            "description": "Fornecedor, como a clínica o digitou. Vazio se não informado.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "bank_account",
+          "category",
+          "competence_date",
+          "description",
+          "due_date",
+          "installment_count",
+          "installment_number",
+          "is_overdue",
+          "last_paid_on",
+          "origin",
+          "paid_amount",
+          "payable_id",
+          "remaining_amount",
+          "status",
+          "supplier_name"
+        ],
+        "type": "object"
+      },
+      "PublicPayment": {
+        "description": "Pagamento recebido de um paciente, com a comanda a que ele pertence.",
+        "properties": {
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankAccountRef"
+              }
+            ],
+            "description": "`null`: recebido sem conta informada.",
+            "nullable": true
+          },
+          "bill_id": {
+            "description": "`id` da comanda a que o pagamento pertence; ele pode pagar só parte dela.",
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fee_amount": {
+            "description": "Taxa de cartão descontada. Pode ser uma estimativa: sem a bandeira ou as parcelas, o app usa a taxa genérica cadastrada. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "gross_amount": {
+            "description": "Valor bruto pago, antes da taxa de cartão. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "installments": {
+            "description": "Número de parcelas no cartão. `null` quando não informado.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "items": {
+            "description": "Nomes das linhas da comanda: consultas, serviços, produtos, pacotes, cobranças de falta e linhas avulsas digitadas pela clínica.",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPaymentMethodEnum"
+              }
+            ],
+            "description": "Forma de pagamento.\n\n* `pix` - pix\n* `credit_card` - credit_card\n* `debit_card` - debit_card\n* `cash` - cash\n* `bank_transfer` - bank_transfer\n* `other` - other",
+            "readOnly": true
+          },
+          "net_amount": {
+            "description": "Valor líquido: bruto menos a taxa. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "paid_at": {
+            "description": "Quando o pagamento foi recebido, no fuso da clínica.",
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "patient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPatientRef"
+              }
+            ],
+            "description": "Quem pagou. `null`: pagamento sem paciente informado.",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPaymentStatusEnum"
+              }
+            ],
+            "description": "`cancelled`: estornado no app; não entra nos totais.\n\n* `confirmed` - confirmed\n* `cancelled` - cancelled",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "bank_account",
+          "bill_id",
+          "fee_amount",
+          "gross_amount",
+          "id",
+          "installments",
+          "items",
+          "method",
+          "net_amount",
+          "paid_at",
+          "patient",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PublicPaymentMethodEnum": {
+        "description": "* `pix` - pix\n* `credit_card` - credit_card\n* `debit_card` - debit_card\n* `cash` - cash\n* `bank_transfer` - bank_transfer\n* `other` - other",
+        "enum": [
+          "pix",
+          "credit_card",
+          "debit_card",
+          "cash",
+          "bank_transfer",
+          "other"
+        ],
+        "type": "string"
+      },
+      "PublicPaymentStatusEnum": {
+        "description": "* `confirmed` - confirmed\n* `cancelled` - cancelled",
+        "enum": [
+          "confirmed",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "PublicProfessional": {
         "description": "Profissional da clínica que atende pacientes. Use o `id` como `professional_id` nos agendamentos.",
         "properties": {
@@ -1121,6 +2347,258 @@
           "specialty"
         ],
         "type": "object"
+      },
+      "PublicReceivable": {
+        "description": "Conta a receber, com as parcelas.",
+        "properties": {
+          "amount": {
+            "description": "Valor total da conta. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankAccountRef"
+              }
+            ],
+            "description": "Conta bancária informada na conta. `null`: nenhuma.",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/PublicCategoryRef"
+          },
+          "competence_date": {
+            "description": "Data de competência: o mês em que a conta entra no resultado (DRE).",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da conta, como a clínica a digitou.",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "installment_count": {
+            "description": "Quantas parcelas a conta tem.",
+            "type": "integer"
+          },
+          "installments": {
+            "description": "As parcelas do plano atual, por número.",
+            "items": {
+              "$ref": "#/components/schemas/PublicInstallment"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicReceivableOriginEnum"
+              }
+            ],
+            "description": "De onde a conta veio: `manual` (lançada pela clínica), `bill` (comanda), `appointment` (consulta, contas antigas), `no_show` (falta), `package` (venda de pacote) ou `insurance_guide` (guia de convênio).\n\n* `manual` - manual\n* `appointment` - appointment\n* `no_show` - no_show\n* `package` - package\n* `insurance_guide` - insurance_guide\n* `bill` - bill"
+          },
+          "patient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPatientRef"
+              }
+            ],
+            "description": "Paciente da conta. `null`: conta sem paciente, ex.: convênio.",
+            "nullable": true
+          },
+          "payer_name": {
+            "description": "Quem paga, como a clínica o digitou. Vazio se não informado.",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicEntryStatusEnum"
+              }
+            ],
+            "description": "Situação da conta: `open`, `partial` (alguma baixa), `paid` (quitada) ou `cancelled`.\n\n* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled"
+          }
+        },
+        "required": [
+          "amount",
+          "bank_account",
+          "category",
+          "competence_date",
+          "description",
+          "id",
+          "installment_count",
+          "installments",
+          "origin",
+          "patient",
+          "payer_name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PublicReceivableOriginEnum": {
+        "description": "* `manual` - manual\n* `appointment` - appointment\n* `no_show` - no_show\n* `package` - package\n* `insurance_guide` - insurance_guide\n* `bill` - bill",
+        "enum": [
+          "manual",
+          "appointment",
+          "no_show",
+          "package",
+          "insurance_guide",
+          "bill"
+        ],
+        "type": "string"
+      },
+      "PublicReceivableRow": {
+        "description": "Uma parcela de conta a receber, com os dados da conta.",
+        "properties": {
+          "amount": {
+            "description": "Valor da parcela. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "bank_account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicBankAccountRef"
+              }
+            ],
+            "description": "Conta bancária informada na conta. `null`: nenhuma.",
+            "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/PublicCategoryRef"
+          },
+          "competence_date": {
+            "description": "Data de competência: o mês em que a conta entra no resultado (DRE).",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da conta, como a clínica a digitou.",
+            "type": "string"
+          },
+          "due_date": {
+            "description": "Vencimento da parcela.",
+            "format": "date",
+            "type": "string"
+          },
+          "installment_count": {
+            "description": "Quantas parcelas a conta tem.",
+            "type": "integer"
+          },
+          "installment_number": {
+            "description": "Número da parcela, a partir de 1.",
+            "type": "integer"
+          },
+          "is_overdue": {
+            "description": "`true` quando a parcela está `open` ou `partial` e venceu antes de hoje, no fuso da clínica.",
+            "type": "boolean"
+          },
+          "last_paid_on": {
+            "description": "Dia da baixa mais recente desta parcela. `null`: nenhuma baixa.",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicReceivableOriginEnum"
+              }
+            ],
+            "description": "De onde a conta veio: `manual` (lançada pela clínica), `bill` (comanda), `appointment` (consulta, contas antigas), `no_show` (falta), `package` (venda de pacote) ou `insurance_guide` (guia de convênio).\n\n* `manual` - manual\n* `appointment` - appointment\n* `no_show` - no_show\n* `package` - package\n* `insurance_guide` - insurance_guide\n* `bill` - bill"
+          },
+          "paid_amount": {
+            "description": "Quanto da parcela já foi baixado: soma das baixas não estornadas, pelo valor abatido da parcela (antes de juros, multa e desconto). Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "patient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicPatientRef"
+              }
+            ],
+            "description": "Paciente da conta. `null`: conta sem paciente, ex.: convênio.",
+            "nullable": true
+          },
+          "payer_name": {
+            "description": "Quem paga, como a clínica o digitou. Vazio se não informado.",
+            "type": "string"
+          },
+          "receivable_id": {
+            "description": "`id` da conta: abre `/receivables/{id}`.",
+            "type": "integer"
+          },
+          "remaining_amount": {
+            "description": "Quanto falta baixar: valor menos o já baixado. `0.00` em conta cancelada. Texto com duas casas decimais, ex.: `150.00`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicEntryStatusEnum"
+              }
+            ],
+            "description": "Situação da parcela: `open` (nada baixado), `partial` (baixada em parte), `paid` (quitada) ou `cancelled` (a conta foi cancelada). Atraso não é uma situação: veja `is_overdue`.\n\n* `open` - open\n* `partial` - partial\n* `paid` - paid\n* `cancelled` - cancelled"
+          }
+        },
+        "required": [
+          "amount",
+          "bank_account",
+          "category",
+          "competence_date",
+          "description",
+          "due_date",
+          "installment_count",
+          "installment_number",
+          "is_overdue",
+          "last_paid_on",
+          "origin",
+          "paid_amount",
+          "patient",
+          "payer_name",
+          "receivable_id",
+          "remaining_amount",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PublicReceived": {
+        "description": "Total recebido no período: a soma de `by_payment_method`.",
+        "properties": {
+          "count": {
+            "description": "Quantidade de pagamentos e baixas.",
+            "type": "integer"
+          },
+          "fees": {
+            "description": "Taxas de cartão. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "gross": {
+            "description": "Valor bruto recebido, antes das taxas de cartão. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "net": {
+            "description": "Valor líquido: bruto menos taxas. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "fees",
+          "gross",
+          "net"
+        ],
+        "type": "object"
+      },
+      "PublicRevenueOriginEnum": {
+        "description": "* `appointments` - appointments\n* `packages` - packages\n* `other` - other",
+        "enum": [
+          "appointments",
+          "packages",
+          "other"
+        ],
+        "type": "string"
       },
       "PublicRoom": {
         "description": "Sala ativa da clínica. Use o `id` como `room_id` nos agendamentos.",
@@ -1155,6 +2633,100 @@
         "required": [
           "end_time",
           "start_time"
+        ],
+        "type": "object"
+      },
+      "PublicStatementAccount": {
+        "description": "A conta do extrato.",
+        "properties": {
+          "id": {
+            "description": "`id` da conta bancária. `null` no caixa.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicStatementAccountKindEnum"
+              }
+            ],
+            "description": "`cash`: o caixa da clínica. `bank_account`: uma conta bancária.\n\n* `cash` - cash\n* `bank_account` - bank_account"
+          },
+          "label": {
+            "description": "`Caixa`, ou o nome da conta como a clínica o cadastrou.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "PublicStatementAccountKindEnum": {
+        "description": "* `cash` - cash\n* `bank_account` - bank_account",
+        "enum": [
+          "cash",
+          "bank_account"
+        ],
+        "type": "string"
+      },
+      "PublicStatementEntry": {
+        "description": "Uma linha do extrato: um movimento realizado numa conta bancária ou no caixa.",
+        "properties": {
+          "category": {
+            "description": "Código da categoria no plano de contas, o `category.code` de `/payables` e `/receivables`. Só em `payable` e `receivable`; `null` nas outras.",
+            "nullable": true,
+            "type": "string"
+          },
+          "count": {
+            "description": "Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. `null` nas outras origens.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "date": {
+            "description": "Dia do movimento, no fuso da clínica.",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "description": "Descrição da linha. Em `payable` e `receivable`, a descrição da conta como a clínica a digitou; em `commission`, `Repasse <referência do período>`; em `cash_movement`, `Sangria do caixa` ou `Suprimento do caixa`; em `opening_balance`, `Saldo de abertura - <nome da conta bancária>`; nas outras, um texto fixo do app.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "record_id": {
+            "description": "`id` do registro de origem: a conta em `/payables/{id}` ou `/receivables/{id}`, o período de repasse, a movimentação de caixa ou a conta bancária do saldo de abertura. `null` em `payment`, `scheduled_appointments` e `other`.",
+            "nullable": true,
+            "readOnly": true,
+            "type": "integer"
+          },
+          "running_balance": {
+            "description": "Saldo acumulado depois desta linha. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "signed_amount": {
+            "description": "Valor com sinal: positivo entra, negativo sai. Texto com duas casas decimais, ex.: `150.00`.",
+            "type": "string"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCashSourceEnum"
+              }
+            ],
+            "description": "Origem da linha: `payment` (pagamentos de pacientes do dia, somados), `payable` e `receivable` (conta a pagar e a receber), `commission` (repasse a profissional), `cash_movement` (sangria ou suprimento do caixa), `opening_balance` (saldo de abertura de uma conta bancária), `scheduled_appointments` (consultas agendadas, só projetadas) ou `other` (outro lançamento).\n\n* `scheduled_appointments` - scheduled_appointments\n* `payment` - payment\n* `payable` - payable\n* `receivable` - receivable\n* `commission` - commission\n* `cash_movement` - cash_movement\n* `opening_balance` - opening_balance\n* `other` - other"
+          }
+        },
+        "required": [
+          "category",
+          "count",
+          "date",
+          "description",
+          "record_id",
+          "running_balance",
+          "signed_amount",
+          "source"
         ],
         "type": "object"
       },
@@ -1228,12 +2800,72 @@
     }
   },
   "info": {
-    "description": "API REST para integrações de clínicas: agendamentos, pacientes, bloqueios de agenda, horários e catálogos, com webhooks em tempo real. Cada chave de API pertence a uma clínica e acessa apenas os dados dela, dentro das permissões (escopos) escolhidas na criação da chave.",
+    "description": "API REST para integrações de clínicas: agendamentos, pacientes, bloqueios de agenda, horários, catálogos e a leitura do financeiro, com webhooks em tempo real. Cada chave de API pertence a uma clínica e acessa apenas os dados dela, dentro das permissões (escopos) escolhidas na criação da chave.",
     "title": "ByDoctor Public API",
     "version": "v1"
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/public/v1/account-statement": {
+      "get": {
+        "description": "O extrato de uma conta bancária da clínica ou do caixa (`account=cash`), como a tela Extrato do app: o saldo no início do período, cada movimento com o saldo acumulado e o saldo no fim. Só o que de fato aconteceu, nada projetado. Os pagamentos de pacientes do mesmo dia vêm somados numa linha. Um movimento estornado não aparece: o estorno é lançado no dia do original e o anula. Para o que ainda se espera, use `/cash-flow`. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias. Requer o escopo `finance:read`.",
+        "operationId": "account_statement_retrieve",
+        "parameters": [
+          {
+            "description": "`cash` para o caixa, ou o `id` de uma conta bancária da clínica (os `bank_account_id` de `/finance-summary`), ativa ou não.",
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAccountStatement"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar extrato de uma conta",
+        "tags": [
+          "account-statement"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
     "/api/public/v1/appointment-types": {
       "get": {
         "description": "Retorna os tipos de atendimento ativos da clínica (como \"Consulta\" e \"Retorno\"). Com `professional_id`, só os que aquele profissional atende: exatamente os `id` aceitos como `appointment_type_id` em `POST /appointments` para ele; nesse caso cada tipo traz também `duration_minutes` e `price` (valor Particular) daquele profissional, ou `null` quando não há valor. Sem `professional_id`, os dois vêm `null`. Requer o escopo `appointments:read`.",
@@ -1980,6 +3612,164 @@
         "x-required-scope": "calendar_blocks:write"
       }
     },
+    "/api/public/v1/cash-flow": {
+      "get": {
+        "description": "Como fica o caixa da clínica até uma data: o saldo de hoje e, dia a dia, cada entrada e saída com o saldo acumulado, como a tela Fluxo de caixa do app. Mistura o que já aconteceu com o que se espera, e `kind` diz qual é qual. `realized` é dinheiro que entrou ou saiu de uma conta bancária ou do caixa: pagamentos de pacientes (somados por dia), baixas de contas a pagar e a receber, repasses pagos, sangrias, suprimentos e saldos de abertura. `projected` é o que ainda se espera: o que falta das parcelas em aberto (no vencimento, ou hoje se já venceram), repasses fechados e não pagos (hoje) e o que falta receber das consultas agendadas (por dia). Projeções só entram quando `date_to` é hoje ou depois. Um movimento estornado não aparece: o estorno é lançado no dia do original e o anula. As linhas com `is_gross` são valores brutos, antes das taxas de cartão. `running_balance` parte do saldo real ao fim da véspera de `date_from` e soma cada linha, projeções incluídas. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com `date_to` no máximo 180 dias depois de `date_from`. Requer o escopo `finance:read`.",
+        "operationId": "cash_flow_retrieve",
+        "parameters": [
+          {
+            "description": "Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCashFlow"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar fluxo de caixa",
+        "tags": [
+          "cash-flow"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/delinquency": {
+      "get": {
+        "description": "Quem está devendo à clínica: o total em atraso, a taxa de inadimplência e os maiores devedores, como a tela Inadimplência do app. Conta as parcelas de contas a receber em aberto com vencimento no período, pelo que ainda falta receber de cada uma: `total_due` soma todas, `overdue_total` só as vencidas antes de hoje. `top_debtors` traz só os 10 maiores devedores; para ver todas as parcelas vencidas, uma a uma, use `GET /receivables?status=overdue` com os mesmos `date_from` e `date_to`. `by_month` soma o atraso pelo mês de vencimento. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias. Requer o escopo `finance:read`.",
+        "operationId": "delinquency_retrieve",
+        "parameters": [
+          {
+            "description": "Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDelinquency"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar inadimplência",
+        "tags": [
+          "delinquency"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/finance-summary": {
+      "get": {
+        "description": "Quanto a clínica recebeu no período, por forma de pagamento, conta bancária, profissional, procedimento e origem, e o ticket médio: os números da Visão geral do app. Os valores são dinheiro recebido no período (data do pagamento ou da baixa), brutos antes das taxas de cartão, com `fees` e `net` onde o app os mostra. A venda de pacotes entra nos totais e em `by_origin`, mas não em `by_professional`. O ticket médio usa a receita de consultas e os atendimentos realizados no período, por isso não deriva de `received`. `by_bank_account` traz os `bank_account_id` que `/account-statement` aceita. Com `professional_id`, tudo se restringe ao dinheiro atribuído a esse profissional. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias. Requer o escopo `finance:read`.",
+        "operationId": "finance_summary_retrieve",
+        "parameters": [
+          {
+            "description": "Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restringe ao dinheiro atribuído a um profissional: `id` de qualquer membro da clínica, ativo ou não (os de `GET /professionals` e quem já saiu).",
+            "in": "query",
+            "name": "professional_id",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFinanceSummary"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar resumo financeiro",
+        "tags": [
+          "finance-summary"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
     "/api/public/v1/health-plans": {
       "get": {
         "description": "Retorna os convênios ativos da clínica, incluindo o atendimento particular. Com `professional_id`, só os que aquele profissional aceita. É informativo: `POST /appointments` sempre cria o agendamento como Particular. Requer o escopo `appointments:read`.",
@@ -2072,6 +3862,70 @@
           "health-plans"
         ],
         "x-required-scope": "appointments:read"
+      }
+    },
+    "/api/public/v1/income-statement": {
+      "get": {
+        "description": "Deu lucro? A DRE gerencial da clínica, mês a mês, como a tela DRE do app: receita bruta, deduções, custos, despesas e resultado. Conta meses inteiros: `date_from` vale desde o dia 1 do seu mês e `date_to` até o último dia do seu, no máximo 12 meses. `basis=cash` (padrão) conta pela data em que o dinheiro foi pago ou baixado; `basis=accrual`, pela data de competência. Em `lines`, deduções, custos e despesas vêm negativos e cada `values` tem um valor por mês de `months`. `cash_summary` é o resumo de caixa de cada mês e não muda com `basis`. Os valores são da clínica inteira. Requer o escopo `finance:read`.",
+        "operationId": "income_statement_retrieve",
+        "parameters": [
+          {
+            "description": "`cash` (padrão): regime de caixa, pela data do pagamento ou da baixa. `accrual`: regime de competência, pela data de competência.\n\n* `cash` - cash\n* `accrual` - accrual",
+            "in": "query",
+            "name": "basis",
+            "schema": {
+              "default": "cash",
+              "enum": [
+                "cash",
+                "accrual"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicIncomeStatement"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar DRE (resultado do período)",
+        "tags": [
+          "income-statement"
+        ],
+        "x-required-scope": "finance:read"
       }
     },
     "/api/public/v1/me": {
@@ -2341,6 +4195,299 @@
         "x-required-scope": "patients:write"
       }
     },
+    "/api/public/v1/payables": {
+      "get": {
+        "description": "O que vence e o que está atrasado nas contas a pagar: cada linha é uma parcela, não uma conta. Uma conta parcelada aparece uma vez por parcela, com o vencimento e os valores daquela parcela, e os dados da conta (descrição, categoria, fornecedor) se repetem; `payable_id` abre a conta com todas as parcelas. Para o que vence num dia, use `date_from` e `date_to` iguais a ele: os dois filtram o vencimento da parcela e são inclusivos. Para o que está atrasado, `status=overdue`. Sem `status`, a lista inclui parcelas pagas e de contas canceladas. Ordem: vencimento mais antigo primeiro. Requer o escopo `finance:read`.",
+        "operationId": "payables_list",
+        "parameters": [
+          {
+            "description": "`id` da conta bancária informada na conta.",
+            "in": "query",
+            "name": "bank_account_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Código da categoria (`category.code`).",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cursor de paginação retornado em `next`/`previous`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Parcelas que vencem a partir deste dia, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "date_from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Parcelas que vencem até este dia (inclusive), `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "date_to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resultados por página (padrão 50, máximo 100).",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Situação da parcela: um dos quatro valores de `status` da linha, ou `overdue`, que não é um `status`: parcelas `open` ou `partial` vencidas antes de hoje (as linhas com `is_overdue: true`).",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "cancelled",
+                "open",
+                "overdue",
+                "paid",
+                "partial"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedPublicPayableRowList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Listar parcelas a pagar",
+        "tags": [
+          "payables"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/payables/{id}": {
+      "get": {
+        "description": "Uma conta a pagar pelo `id` (o `payable_id` da lista), com as parcelas do plano atual. Parcelas substituídas num novo parcelamento não aparecem. Requer o escopo `finance:read`.",
+        "operationId": "payables_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPayable"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar uma conta a pagar",
+        "tags": [
+          "payables"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/payments": {
+      "get": {
+        "description": "Quem pagou, quanto, como e quando: os pagamentos recebidos de pacientes, do mais recente ao mais antigo (`paid_at`). Cada pagamento traz o valor bruto, a taxa de cartão e o líquido, a comanda a que pertence (`bill_id`) e os nomes das linhas dela. A lista inclui os pagamentos cancelados (`status: cancelled`); `status=confirmed` traz só os pagamentos válidos, não cancelados. Baixas manuais de contas a receber não são pagamentos e não aparecem aqui, por isso a soma desta lista pode ficar abaixo de `/finance-summary`: para totais do período use `/finance-summary`. `date_from` e `date_to` são dias inclusivos no fuso da clínica. Requer o escopo `finance:read`.",
+        "operationId": "payments_list",
+        "parameters": [
+          {
+            "description": "`id` da conta bancária de destino.",
+            "in": "query",
+            "name": "bank_account_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Cursor de paginação retornado em `next`/`previous`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pagos a partir deste dia, `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pagos até este dia (inclusive), `YYYY-MM-DD`, no fuso da clínica.",
+            "in": "query",
+            "name": "date_to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Forma de pagamento.",
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "enum": [
+                "bank_transfer",
+                "cash",
+                "credit_card",
+                "debit_card",
+                "other",
+                "pix"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resultados por página (padrão 50, máximo 100).",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`id` do paciente que pagou.",
+            "in": "query",
+            "name": "patient_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`id` de um profissional com alguma linha na comanda paga.",
+            "in": "query",
+            "name": "professional_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Situação do pagamento.",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "cancelled",
+                "confirmed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedPublicPaymentList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Listar pagamentos",
+        "tags": [
+          "payments"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/payments/{id}": {
+      "get": {
+        "description": "Um pagamento pelo `id`, cancelado ou não, com a comanda a que pertence. Requer o escopo `finance:read`.",
+        "operationId": "payments_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPayment"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar um pagamento",
+        "tags": [
+          "payments"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
     "/api/public/v1/professionals": {
       "get": {
         "description": "Retorna os profissionais ativos da clínica que atendem pacientes: exatamente os `id` aceitos como `professional_id` em `POST /appointments`. Traz só nome e especialidade principal. Requer o escopo `appointments:read`.",
@@ -2426,6 +4573,150 @@
           "professionals"
         ],
         "x-required-scope": "appointments:read"
+      }
+    },
+    "/api/public/v1/receivables": {
+      "get": {
+        "description": "O que a clínica tem a receber: cada linha é uma parcela, não uma conta. Uma conta parcelada aparece uma vez por parcela, com o vencimento e os valores daquela parcela, e os dados da conta (descrição, categoria, paciente, pagador) se repetem; `receivable_id` abre a conta com todas as parcelas. `status=overdue` traz todas as parcelas vencidas e não quitadas: é a lista completa de quem deve, página a página. `date_from` e `date_to` filtram o vencimento da parcela e são inclusivos. Sem `status`, a lista inclui parcelas pagas e de contas canceladas. Ordem: vencimento mais antigo primeiro. Requer o escopo `finance:read`.",
+        "operationId": "receivables_list",
+        "parameters": [
+          {
+            "description": "`id` da conta bancária informada na conta.",
+            "in": "query",
+            "name": "bank_account_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Código da categoria (`category.code`).",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cursor de paginação retornado em `next`/`previous`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Parcelas que vencem a partir deste dia, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "date_from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Parcelas que vencem até este dia (inclusive), `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "date_to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resultados por página (padrão 50, máximo 100).",
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`id` do paciente da conta.",
+            "in": "query",
+            "name": "patient_id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Situação da parcela: um dos quatro valores de `status` da linha, ou `overdue`, que não é um `status`: parcelas `open` ou `partial` vencidas antes de hoje (as linhas com `is_overdue: true`).",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "cancelled",
+                "open",
+                "overdue",
+                "paid",
+                "partial"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedPublicReceivableRowList"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Listar parcelas a receber",
+        "tags": [
+          "receivables"
+        ],
+        "x-required-scope": "finance:read"
+      }
+    },
+    "/api/public/v1/receivables/{id}": {
+      "get": {
+        "description": "Uma conta a receber pelo `id` (o `receivable_id` da lista), com as parcelas do plano atual. Parcelas substituídas num novo parcelamento não aparecem. Requer o escopo `finance:read`.",
+        "operationId": "receivables_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReceivable"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar uma conta a receber",
+        "tags": [
+          "receivables"
+        ],
+        "x-required-scope": "finance:read"
       }
     },
     "/api/public/v1/rooms": {
