@@ -1,6 +1,6 @@
 ---
 title: "Assistentes de IA (MCP)"
-description: "Conectar Claude, Grok Bot, Perplexity, Cursor ou outro assistente compatível à agenda e ao financeiro da clínica com uma chave de API, sem instalar nada."
+description: "Conectar Claude, Grok Bot, Perplexity, Cursor ou outro assistente compatível à agenda, ao financeiro e à gestão da clínica com uma chave de API, sem instalar nada."
 ---
 
 ## O que é
@@ -103,7 +103,7 @@ O ChatGPT ainda não é compatível: ele só conecta por login, e não com uma c
 
 Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com todas as áreas em **Ver** ou **Sem acesso**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com uma área em **Ver e alterar**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
 
-Por isso, para assistentes, recomendamos uma chave sem **Ver e alterar**. Libere só as áreas que o assistente precisa: para perguntas sobre dinheiro, **Financeiro** em **Ver**. Se a clínica escolher **Ver e alterar**, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
+Por isso, para assistentes, recomendamos uma chave sem **Ver e alterar**. Libere só as áreas que o assistente precisa: para perguntas sobre dinheiro, **Financeiro** em **Ver**; sobre material, **Estoque**. Com menos áreas, o assistente também escolhe melhor: ele só enxerga as ferramentas das áreas da chave. Se a clínica escolher **Ver e alterar**, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
 
 ## Limites
 
@@ -112,8 +112,8 @@ Os limites são os mesmos da API e são contados juntos: uma chamada pelo assist
 ## O que o assistente não pode fazer
 
 - Ver prontuário, prescrições ou qualquer conteúdo clínico. Esses dados não existem na API.
-- Ver o [financeiro](/financeiro) sem a área Financeiro na chave. Sem ela, as ferramentas do financeiro nem aparecem para o assistente.
-- Lançar ou alterar pagamentos e contas. O financeiro é só leitura.
+- Ver uma área que a chave não tem, como o [financeiro](/financeiro), o [estoque](/estoque) ou o [faturamento de convênios](/faturamento-de-convenios). Sem a área, as ferramentas dela nem aparecem para o assistente.
+- Alterar qualquer coisa fora de agenda, bloqueios e pacientes. Todas as outras áreas são só leitura: o assistente não lança pagamento, não emite nota e não envia campanha.
 - Apagar qualquer coisa. Não existe exclusão: agendamentos são cancelados e bloqueios de agenda são desativados, e os dois continuam consultáveis.
 - Fazer algo que os escopos da chave não permitem.
 

@@ -62,4 +62,4 @@ Um `id` inexistente, inativo ou de outra clínica responde `404 Not Found` com `
 
 ## O que a API não devolve
 
-O objeto traz só `id`, `name` e `is_particular`. Valores de convênio nunca aparecem na API. O único valor que a API devolve é o Particular, em [`GET /appointment-types?professional_id=`](/tipos-de-atendimento).
+O objeto traz só `id`, `name` e `is_particular`. Os preços por convênio estão em [Configurações da clínica](/configuracoes-da-clinica) (`/appointment-prices`, `/health-plan-prices` e `/service-prices`), com o escopo `clinic:read`. O valor Particular também vem em [`GET /appointment-types?professional_id=`](/tipos-de-atendimento).

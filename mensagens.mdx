@@ -1,0 +1,81 @@
+---
+title: "Mensagens"
+description: "Ler as mensagens de WhatsApp enviadas e agendadas, a cota do mês e as automações. Somente leitura, com o escopo messages:read."
+---
+
+O que a clínica enviou por WhatsApp e se chegou, o que está agendado, quanto resta da cota do mês e quais mensagens o sistema envia sozinho.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/automations` | `messages:read` | Listar automações |
+| `GET` | `/messages` | `messages:read` | Listar mensagens enviadas |
+| `GET` | `/messages-quota` | `messages:read` | Cota de mensagens do mês |
+| `GET` | `/scheduled-messages` | `messages:read` | Listar mensagens agendadas |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `messages:read` é a área **Mensagens** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+Enviar mensagem não faz parte desta área. A única mensagem que a API envia é a de agendamento criado; veja [Avisar o paciente](/agendamentos#avisar-o-paciente-notify_patient).
+
+Os lembretes enviados desde um dia:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/messages?type=appointment_reminder&date_from=2026-12-15" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar automações
+
+`GET /automations`
+
+As mensagens que o sistema envia sozinho antes ou depois das consultas: quando saem, para quais profissionais e tipos. As que pedem documentos ao paciente não aparecem.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativas, `false` só inativas. Omitido, as duas. |
+| `timing` | Não | Momento do envio. Valores: `after_completed`, `after_no_show`, `before_appointment`. |
+
+## Listar mensagens enviadas
+
+`GET /messages`
+
+As mensagens de WhatsApp que a clínica enviou, da mais recente para a mais antiga: o paciente recebeu o lembrete? Traz assunto, situação e paciente, nunca o telefone nem o texto. Mensagens sobre documentos, formulários, envio de exames e códigos de acesso não aparecem.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Enviadas a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Enviadas até este dia (inclusive), `YYYY-MM-DD`. |
+| `patient_id` | Não | `id` do paciente: mensagens para ele ou sobre as consultas dele. |
+| `status` | Não | Situação da mensagem. Valores: `delivered`, `failed`, `held`, `opened`, `sent`. |
+| `type` | Não | Assunto da mensagem. Valores: `appointment_confirmation`, `appointment_created`, `appointment_reminder`, `booking_declined`, `booking_expired`, `booking_request_received`, `custom_message`, `invoice`, `portal_invite`, `profile_completion`, `telehealth_created`, `telehealth_link`. |
+
+## Cota de mensagens do mês
+
+`GET /messages-quota`
+
+Quantas mensagens de WhatsApp a clínica já enviou neste mês e quantas restam.
+
+## Listar mensagens agendadas
+
+`GET /scheduled-messages`
+
+As mensagens que a equipe agendou para pacientes, pela data de envio. Nunca traz o telefone nem o texto. As que levam um documento não aparecem.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Marcadas para este dia ou depois, `YYYY-MM-DD`. |
+| `date_to` | Não | Marcadas até este dia (inclusive), `YYYY-MM-DD`. |
+| `patient_id` | Não | `id` do paciente. |
+| `status` | Não | Situação da mensagem. Valores: `cancelled`, `not_sent`, `scheduled`, `sending`, `sent`. |
+
+## O que não é devolvido
+
+- O telefone, o texto da mensagem e o título do modelo.
+- O motivo de uma falha de envio: ele está no aplicativo.
+- Mensagens sobre documentos, formulários, envio de exames e códigos de acesso.
+- As conversas do WhatsApp.
+
+O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

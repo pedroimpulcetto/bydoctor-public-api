@@ -67,7 +67,7 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 - sem `professional_id`, os dois vêm `null`;
 - em `GET /appointment-types/{id}`, os dois vêm sempre `null`.
 
-`price` é o valor **Particular**. Valores de convênio nunca são devolvidos pela API. Trate `price` como texto decimal, não como número de ponto flutuante.
+`price` é o valor **Particular**. Os preços por convênio estão em [Configurações da clínica](/configuracoes-da-clinica), com o escopo `clinic:read`. Trate `price` como texto decimal, não como número de ponto flutuante.
 
 `duration_minutes` é a duração que um agendamento criado pela API recebe, e o intervalo entre os horários de [`GET /availability`](/disponibilidade).
 

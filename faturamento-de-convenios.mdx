@@ -1,0 +1,101 @@
+---
+title: "Faturamento de convênios"
+description: "Ler guias, lotes e demonstrativos TISS, com valores cobrados, aceitos e glosados. Somente leitura, com o escopo insurance_billing:read."
+---
+
+O caminho da cobrança de um convênio: a **guia** é a cobrança de um atendimento, o **lote** reúne as guias enviadas ao convênio e o **demonstrativo** é a resposta, com o que foi aceito e o que foi glosado.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/tiss-batches` | `insurance_billing:read` | Listar lotes TISS |
+| `GET` | `/tiss-batches/{id}` | `insurance_billing:read` | Consultar um lote TISS |
+| `GET` | `/tiss-guides` | `insurance_billing:read` | Listar guias TISS |
+| `GET` | `/tiss-guides/{id}` | `insurance_billing:read` | Consultar uma guia TISS |
+| `GET` | `/tiss-statements` | `insurance_billing:read` | Listar demonstrativos TISS |
+| `GET` | `/tiss-statements/{id}` | `insurance_billing:read` | Consultar um demonstrativo TISS |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `insurance_billing:read` é a área **Faturamento de convênios** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+Um demonstrativo `analysis` diz o que o convênio aceitou; só o `payment` diz o que ele pagou. O mesmo lote costuma ter os dois, então some um tipo só.
+
+As guias glosadas por inteiro desde um dia:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/tiss-guides?status=denied&date_from=2026-12-01" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar lotes TISS
+
+`GET /tiss-batches`
+
+Os lotes de guias da clínica, do mês de competência mais recente ao mais antigo: convênio, situação, protocolo, quantidade de guias e valor cobrado. As guias de um lote saem de `/tiss-guides?batch_id=`. O XML não é devolvido.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `health_plan_id` | Não | `id` do convênio, o de `/health-plans`. |
+| `month` | Não | Mês de competência, `YYYY-MM`. |
+| `status` | Não | Situação do lote. Valores: `closed`, `open`, `sent`. |
+| `type` | Não | Tipo das guias do lote. Valores: `consultation`, `sp_sadt`. |
+
+## Consultar um lote TISS
+
+`GET /tiss-batches/{id}`
+
+Um lote TISS pelo `id`.
+
+## Listar guias TISS
+
+`GET /tiss-guides`
+
+As guias de convênio da clínica, do atendimento mais recente ao mais antigo: situação, convênio, paciente, profissional, valor cobrado e, depois da resposta do convênio, valor aceito e valor glosado. Inclui rascunhos e canceladas. Dados clínicos, procedimentos e número da carteirinha não são devolvidos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `batch_id` | Não | `id` do lote, o de `/tiss-batches`. |
+| `date_from` | Não | Guias de atendimentos a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Guias de atendimentos até este dia (inclusive), `YYYY-MM-DD`. |
+| `health_plan_id` | Não | `id` do convênio, o de `/health-plans`. |
+| `patient_id` | Não | `id` do paciente. |
+| `professional_id` | Não | `id` do profissional que atendeu. |
+| `status` | Não | Situação da guia. Valores: `appealed`, `cancelled`, `denied`, `draft`, `in_batch`, `paid`, `partially_denied`, `ready`, `sent`. |
+| `type` | Não | Tipo da guia. Valores: `consultation`, `sp_sadt`. |
+
+## Consultar uma guia TISS
+
+`GET /tiss-guides/{id}`
+
+Uma guia TISS pelo `id`, em qualquer situação.
+
+## Listar demonstrativos TISS
+
+`GET /tiss-statements`
+
+As respostas dos convênios aos lotes, da mais recente à mais antiga: valor cobrado, aceito e glosado. O mesmo lote costuma ter um `analysis` e depois um `payment`: some só um dos tipos. Com `applied_at` `null`, os valores ainda não chegaram às guias nem às contas a receber. As guias citadas vêm na consulta de um demonstrativo.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `batch_id` | Não | `id` do lote, o de `/tiss-batches`. |
+| `date_from` | Não | Demonstrativos com `date` a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Demonstrativos com `date` até este dia (inclusive), `YYYY-MM-DD`. |
+| `health_plan_id` | Não | `id` do convênio, o de `/health-plans`. |
+| `type` | Não | Tipo do demonstrativo. Valores: `analysis`, `payment`. |
+
+## Consultar um demonstrativo TISS
+
+`GET /tiss-statements/{id}`
+
+Um demonstrativo TISS pelo `id`, com o resultado de cada guia em `guides`: cobrado, aceito, glosado e o código da glosa. O texto do motivo não é devolvido.
+
+## O que não é devolvido
+
+- CID, indicação clínica, indicação de acidente e observações.
+- Os procedimentos da guia e os códigos TUSS.
+- O número da carteirinha, o nome do titular e a senha de autorização.
+- O texto do motivo da glosa (só o código é devolvido) e o XML.
+
+O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

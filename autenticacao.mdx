@@ -25,13 +25,23 @@ Na criação, em **Automação → API e Webhooks**, você escolhe o acesso da c
 |---|---|---|
 | **Agenda e bloqueios** | `appointments:read` | Mais `appointments:write` e `calendar_blocks:write` |
 | **Pacientes** | `patients:read` | Mais `patients:write` |
-| **Financeiro** | `finance:read` | Não existe: o financeiro é só leitura |
+| **Financeiro** | `finance:read` | Não existe: só leitura |
+| **Comandas e pacotes** | `bills:read` | Não existe: só leitura |
+| **Notas fiscais** | `invoices:read` | Não existe: só leitura |
+| **Caixa** | `cashier:read` | Não existe: só leitura |
+| **Repasse** | `commissions:read` | Não existe: só leitura |
+| **Configurações da clínica** | `clinic:read` | Não existe: só leitura |
+| **Estoque** | `stock:read` | Não existe: só leitura |
+| **Relatórios e listas** | `reports:read` | Não existe: só leitura |
+| **Lista de espera** | `waitlist:read` | Não existe: só leitura |
+| **Mensagens** | `messages:read` | Não existe: só leitura |
+| **Faturamento de convênios** | `insurance_billing:read` | Não existe: só leitura |
 
-- A chave nasce com Agenda e bloqueios e Pacientes em **Ver** e Financeiro em **Sem acesso**. **Liberar consulta de tudo** põe em **Ver** cada área que estava sem acesso e que você pode liberar.
+- A chave nasce com Agenda e bloqueios e Pacientes em **Ver** e as outras áreas em **Sem acesso**. **Liberar consulta de tudo** põe em **Ver** cada área que estava sem acesso e que você pode liberar.
 - `notifications:send` é a caixa **Avisar o paciente por WhatsApp ao agendar**. Ela só aparece com Agenda e bloqueios em **Ver e alterar**, porque a mensagem chega a um paciente.
 - Agenda e bloqueios em **Sem acesso** também tira profissionais, salas, tipos de atendimento e convênios, que usam `appointments:read`.
-- Só quem já vê o financeiro no aplicativo pode liberar a área Financeiro. Para os outros, a linha aparece desativada, e a API recusa a criação com `400`.
-- O nome do paciente aparece no financeiro mesmo numa chave com Pacientes em **Sem acesso**.
+- Do Financeiro para baixo, só quem já vê a área no aplicativo pode liberá-la. Para os outros, a linha aparece desativada, e a API recusa a criação com `400`.
+- O nome do paciente aparece no financeiro e nas outras áreas que citam pacientes, mesmo numa chave com Pacientes em **Sem acesso**. O telefone só vem na lista de espera e nas listas de pacientes.
 - Escolha pelo menos uma área.
 
 Uma rota exige exatamente um escopo; uma chave sem ele recebe `403 Forbidden`.
@@ -44,19 +54,29 @@ Uma rota exige exatamente um escopo; uma chave sem ele recebe `403 Forbidden`.
 | `patients:write` | `POST /patients` e `PATCH /patients/{id}` |
 | `calendar_blocks:write` | `POST /calendar-blocks`, `PATCH /calendar-blocks/{id}` e `POST /calendar-blocks/{id}/deactivate` |
 | `finance:read` | As leituras do [financeiro](/financeiro): `/payments`, `/payables`, `/receivables`, `/finance-summary`, `/cash-flow`, `/income-statement`, `/delinquency` e `/account-statement` |
+| `bills:read` | As leituras de [comandas e pacotes](/comandas-e-pacotes): `/bills`, `/bills/{id}`, `/patient-packages`, `/patient-packages/{id}` |
+| `invoices:read` | As leituras de [notas fiscais](/notas-fiscais): `/invoices`, `/invoices-summary`, `/invoices/{id}` |
+| `cashier:read` | As leituras de [caixa](/caixa): `/cashier-day` |
+| `commissions:read` | As leituras de [repasse](/repasse): `/commission-periods`, `/commission-periods/{id}`, `/commissions-summary` |
+| `clinic:read` | As leituras de [configurações da clínica](/configuracoes-da-clinica): `/appointment-prices`, `/bank-accounts`, `/card-fees`, `/commission-rules`, `/cost-centers`, `/finance-categories`, `/health-plan-prices`, `/no-show-policies`, `/package-templates`, `/service-prices`, `/users` |
+| `stock:read` | As leituras de [estoque](/estoque): `/procedure-materials`, `/products`, `/products/{id}`, `/stock-entries`, `/stock-movements`, `/stock-summary`, `/suppliers` |
+| `reports:read` | As leituras de [relatórios e listas](/relatorios-e-listas): `/abc-curve`, `/abc-patients`, `/appointments-summary`, `/campaigns`, `/patient-lists`, `/patient-lists/{id}/patients` |
+| `waitlist:read` | As leituras de [lista de espera](/lista-de-espera): `/waitlist` |
+| `messages:read` | As leituras de [mensagens](/mensagens): `/automations`, `/messages`, `/messages-quota`, `/scheduled-messages` |
+| `insurance_billing:read` | As leituras de [faturamento de convênios](/faturamento-de-convenios): `/tiss-batches`, `/tiss-batches/{id}`, `/tiss-guides`, `/tiss-guides/{id}`, `/tiss-statements`, `/tiss-statements/{id}` |
 | `notifications:send` | Usar `notify_patient: true` em `POST /appointments`, que envia ao paciente a mensagem de "agendamento criado" por WhatsApp. Veja [Avisar o paciente](/agendamentos#avisar-o-paciente-notify_patient). |
 
-Por padrão uma chave nasce só com **Ver** em Agenda e bloqueios e em Pacientes; a escrita e o financeiro são concedidos por chave, de forma explícita.
+Por padrão uma chave nasce só com **Ver** em Agenda e bloqueios e em Pacientes; a escrita, o financeiro e as demais áreas são concedidos por chave, de forma explícita.
 
 <Warning>
-  As permissões de uma chave não podem ser alteradas depois de criada. Para usar `calendar_blocks:write`, `notifications:send` ou `finance:read` em uma integração que já tem chave, crie uma chave nova com esses acessos, troque-a na integração e revogue a antiga.
+  As permissões de uma chave não podem ser alteradas depois de criada. Para usar `calendar_blocks:write`, `notifications:send`, `finance:read` ou qualquer outra área em uma integração que já tem chave, crie uma chave nova com esses acessos, troque-a na integração e revogue a antiga.
 </Warning>
 
 As leituras novas (`/availability`, `/working-hours`, `/calendar-blocks` e `/health-plans`) exigem só `appointments:read`. Uma chave que já lê agendamentos lê essas rotas sem ser recriada.
 
 Uma chave sem o escopo recebe `403` com a mensagem `This API key does not have the "patients:write" scope.`, nomeando o escopo que falta. Chave ausente, mal formatada, inválida, revogada ou expirada recebe `401` com o motivo; veja [Erros](/erros#401-403-e-404).
 
-Uma chave existente nunca ganha um escopo novo. Chaves criadas antes da escrita existir continuam somente leitura. Chaves criadas antes dos [pacientes](/pacientes) existirem não têm os escopos de pacientes. Nenhuma chave criada antes de `calendar_blocks:write` e `notifications:send` existirem tem esses dois escopos, mesmo as que já podiam escrever. Nenhuma chave criada antes do financeiro tem `finance:read`.
+Uma chave existente nunca ganha um escopo novo. Chaves criadas antes da escrita existir continuam somente leitura. Chaves criadas antes dos [pacientes](/pacientes) existirem não têm os escopos de pacientes. Nenhuma chave criada antes de `calendar_blocks:write` e `notifications:send` existirem tem esses dois escopos, mesmo as que já podiam escrever. Nenhuma chave criada antes do financeiro ou das áreas de gestão da clínica tem esses escopos.
 
 ## Revogação e expiração
 
@@ -90,7 +110,7 @@ As escritas também ficam assinadas pela chave no histórico do registro alterad
 
 ## Segurança
 
-Uma chave de API concede acesso a dados de pacientes e de agendamentos, que são dados de saúde, e ao financeiro da clínica, se tiver essa área. Trate-a como qualquer outro segredo de produção:
+Uma chave de API concede acesso a dados de pacientes e de agendamentos, que são dados de saúde, e ao financeiro e à gestão da clínica, se tiver essas áreas. Trate-a como qualquer outro segredo de produção:
 
 - Armazene em um cofre de segredos (secrets manager), nunca em código-fonte versionado.
 - Nunca exponha a chave em código do lado do cliente (browser, app mobile) — toda chamada deve partir de um backend seu.

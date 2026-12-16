@@ -1,0 +1,43 @@
+---
+title: "Lista de espera"
+description: "Ler quem está esperando um horário, com telefone e preferências de dia e período. Somente leitura, com o escopo waitlist:read."
+---
+
+Quem quer uma consulta e ainda não tem horário, na ordem da fila de cada profissional. Combina com a [disponibilidade](/disponibilidade): quando abre um horário, a lista diz quem avisar.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/waitlist` | `waitlist:read` | Listar a lista de espera |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `waitlist:read` é a área **Lista de espera** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+A lista devolve o telefone do paciente, porque serve para avisar quem está esperando.
+
+A fila de um profissional:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/waitlist?professional_id=10" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar a lista de espera
+
+`GET /waitlist`
+
+Quem está esperando um horário agora, com telefone e as preferências de dia e período. Agrupada por profissional e, dentro de cada um, na ordem da fila da clínica. Quem já foi agendado, saiu da lista ou passou do prazo não aparece.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `patient_id` | Não | `id` do paciente. |
+| `professional_id` | Não | `id` do profissional. |
+| `urgent` | Não | `true`: só os urgentes. |
+
+## O que não é devolvido
+
+- A observação digitada sobre o paciente.
+
+O nome do paciente aparece mesmo numa chave com a área Pacientes em **Sem acesso**. As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

@@ -1,0 +1,74 @@
+---
+title: "Comandas e pacotes"
+description: "Ler as comandas da clínica, com linhas e pagamentos, e os pacotes vendidos aos pacientes, com o saldo de sessões. Somente leitura, com o escopo bills:read."
+---
+
+A comanda é a conta de um paciente em um dia: o que foi feito, quanto custou, o que já foi pago e o que falta. O pacote é uma venda de várias sessões de uma vez, com o saldo de cada item. Os valores são os mesmos das telas do aplicativo.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/bills` | `bills:read` | Listar comandas |
+| `GET` | `/bills/{id}` | `bills:read` | Consultar uma comanda |
+| `GET` | `/patient-packages` | `bills:read` | Listar pacotes de pacientes |
+| `GET` | `/patient-packages/{id}` | `bills:read` | Consultar o pacote de um paciente |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `bills:read` é a área **Comandas e pacotes** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+O nome do serviço, do produto ou do pacote aparece, porque é o rótulo da cobrança que a recepção já vê.
+
+As comandas que ainda estão abertas:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/bills?status=open" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar comandas
+
+`GET /bills`
+
+Quais comandas estão em aberto? Quem ainda deve? As comandas da clínica (a conta de um paciente num dia), da mais recente à mais antiga, com total, pago e quanto falta (`balance_amount`), iguais aos da tela de comandas do app. `status=open` traz as abertas; uma comanda fechada também pode ter saldo. A lista inclui as canceladas. Sem `date_from`/`date_to`, traz todo o histórico. As linhas e os pagamentos estão em `/bills/{id}`. Com `professional_id`, vêm as comandas em que ele tem alguma linha, com o valor inteiro da comanda, mesmo dividida com outros profissionais: não some entre profissionais.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Comandas a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Comandas até este dia (inclusive), `YYYY-MM-DD`. |
+| `patient_id` | Não | `id` do paciente. |
+| `professional_id` | Não | `id` de um profissional com alguma linha na comanda. |
+| `status` | Não | Situação da comanda. Valores: `cancelled`, `closed`, `open`. |
+
+## Consultar uma comanda
+
+`GET /bills/{id}`
+
+Uma comanda pelo `id`, com cada linha (o que foi cobrado, de qual profissional, com que desconto), o desconto geral e os pagamentos, cancelados incluídos. Uma linha com `covered_by` não é cobrada do paciente: um pacote ou o convênio a cobre.
+
+## Listar pacotes de pacientes
+
+`GET /patient-packages`
+
+Quantas sessões o paciente ainda tem? Os pacotes vendidos, do mais recente ao mais antigo, com o saldo de cada item (vendidas, usadas, reservadas e livres), a validade e quanto falta pagar. Use `patient_id` para um paciente só. Um pacote vencido ou já todo usado continua `status: active`. Inclui os cancelados. Os modelos de pacote que a clínica vende não estão aqui. `date_from` e `date_to` filtram o dia da venda.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Vendidos a partir deste dia, `YYYY-MM-DD`, no fuso da clínica. |
+| `date_to` | Não | Vendidos até este dia (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
+| `patient_id` | Não | `id` do paciente. |
+| `status` | Não | Situação do pacote. Valores: `active`, `cancelled`. |
+
+## Consultar o pacote de um paciente
+
+`GET /patient-packages/{id}`
+
+O pacote de um paciente pelo `id`, com o saldo de sessões e cada uso já registrado (`uses`), desfeitos incluídos.
+
+## O que não é devolvido
+
+- Observações das linhas, motivos de desconto e motivos de cancelamento.
+- Dados do paciente além de `id` e `name`.
+
+O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

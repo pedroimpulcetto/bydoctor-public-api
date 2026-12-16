@@ -1,0 +1,162 @@
+---
+title: "Configurações da clínica"
+description: "Ler preços, usuários, contas bancárias, taxas de cartão, regras de repasse e de falta, centros de custo e categorias. Somente leitura, com o escopo clinic:read."
+---
+
+O que a clínica cadastrou nas configurações: preços por profissional e convênio, serviços, modelos de pacote, equipe, contas bancárias, taxas de cartão, regras de repasse e de cobrança de falta, centros de custo e categorias do financeiro.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/appointment-prices` | `clinic:read` | Listar preços de atendimentos |
+| `GET` | `/bank-accounts` | `clinic:read` | Listar contas bancárias |
+| `GET` | `/card-fees` | `clinic:read` | Listar taxas de cartão |
+| `GET` | `/commission-rules` | `clinic:read` | Listar regras de repasse |
+| `GET` | `/cost-centers` | `clinic:read` | Listar centros de custo |
+| `GET` | `/finance-categories` | `clinic:read` | Listar categorias do financeiro |
+| `GET` | `/health-plan-prices` | `clinic:read` | Listar valores padrão por convênio |
+| `GET` | `/no-show-policies` | `clinic:read` | Listar regras de cobrança de falta |
+| `GET` | `/package-templates` | `clinic:read` | Listar modelos de pacotes |
+| `GET` | `/service-prices` | `clinic:read` | Listar serviços e preços |
+| `GET` | `/users` | `clinic:read` | Listar usuários da clínica |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `clinic:read` é a área **Configurações da clínica** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+O preço de uma consulta vem de `/appointment-prices`. Sem uma linha para o tipo e o convênio, vale o valor padrão de `/health-plan-prices`.
+
+Esta área mostra dados da própria clínica que um sistema externo raramente precisa, como o e-mail e o telefone da equipe e o número das contas bancárias. Libere-a só quando for usar.
+
+Os preços de consulta de um profissional:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/appointment-prices?professional_id=10" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar preços de atendimentos
+
+`GET /appointment-prices`
+
+Quanto custa uma consulta? O preço de cada tipo de atendimento por profissional e convênio, incluindo Particular, como a tela de preços do app. Uma combinação sem linha aqui usa o valor padrão do profissional para o convênio, em `/health-plan-prices`. Só profissionais, tipos e convênios ativos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `appointment_type_id` | Não | `id` do tipo, o de `/appointment-types`. |
+| `health_plan_id` | Não | `id` do convênio, o de `/health-plans`. |
+| `professional_id` | Não | `id` do profissional. |
+
+## Listar contas bancárias
+
+`GET /bank-accounts`
+
+As contas bancárias da clínica, com banco, agência e número. O `id` é o valor de `bank_account_id` nos filtros do financeiro e de `account` em `/account-statement`, que traz o saldo e o extrato.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## Listar taxas de cartão
+
+`GET /card-fees`
+
+As taxas das maquininhas que a clínica cadastrou, por forma de pagamento, bandeira e faixa de parcelas. Quando mais de uma serve, vale a mais específica. A taxa cobrada em cada pagamento está em `/payments`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+| `payment_method` | Não | Forma de pagamento. Valores: `bank_transfer`, `cash`, `credit_card`, `debit_card`, `other`, `pix`. |
+
+## Listar regras de repasse
+
+`GET /commission-rules`
+
+Qual a parte de cada profissional? As regras de repasse por tipo de atendimento, serviço, produto e convênio. Uma regra sem tipo, serviço e produto é a regra geral do profissional; a mais específica vence. Os valores de repasse de um período estão em `/commissions-summary`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+| `professional_id` | Não | `id` do profissional. |
+
+## Listar centros de custo
+
+`GET /cost-centers`
+
+Os centros de custo da clínica: os que ela criou e os que o app cria para cada profissional. O `id` é o valor de `cost_center_id` em `/income-statement`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## Listar categorias do financeiro
+
+`GET /finance-categories`
+
+As categorias ativas de despesa e receita da clínica, na ordem do plano de contas. Vazia enquanto a clínica nunca abriu o financeiro no app.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `type` | Não | Despesa ou receita. Valores: `expense`, `revenue`. |
+
+## Listar valores padrão por convênio
+
+`GET /health-plan-prices`
+
+O valor padrão da consulta de cada profissional em cada convênio, incluindo Particular. Vale só quando o tipo de atendimento não tem preço próprio em `/appointment-prices`. Só profissionais e convênios ativos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `health_plan_id` | Não | `id` do convênio, o de `/health-plans`. |
+| `professional_id` | Não | `id` do profissional. |
+
+## Listar regras de cobrança de falta
+
+`GET /no-show-policies`
+
+O que a clínica cobra quando o paciente falta: a regra geral e as de cada tipo de atendimento, que valem no lugar dela. Sem regra ativa, a falta não é cobrada.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## Listar modelos de pacotes
+
+`GET /package-templates`
+
+Os pacotes que a clínica vende, com itens, sessões, preço e validade. Para os pacotes já vendidos e o saldo de sessões de cada paciente, use `/patient-packages`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## Listar serviços e preços
+
+`GET /service-prices`
+
+Quanto custa um serviço ou procedimento? Uma linha por serviço e profissional que o oferece, com o preço padrão e os preços próprios de cada convênio. Um convênio que não está em `health_plan_prices` usa `default_price`. Só profissionais, serviços e convênios ativos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `professional_id` | Não | `id` do profissional. |
+| `service_id` | Não | `id` do serviço (`service.id`). |
+
+## Listar usuários da clínica
+
+`GET /users`
+
+Quem tem acesso à clínica: a equipe com e-mail, telefone, papel, registros em conselho e permissões, incluindo quem foi desativado (`is_active=false`). Para escolher quem atende um agendamento, use `/professionals`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+| `role` | Não | Papel na clínica. Valores: `admin`, `collaborator`, `professional`. |
+
+## O que não é devolvido
+
+- Senhas, tokens, certificados e qualquer outra credencial.
+- CPF, RG e endereço dos usuários.
+- A descrição dos modelos de pacote, que é texto livre.
+
+Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

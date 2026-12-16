@@ -1,0 +1,88 @@
+---
+title: "Relatórios e listas"
+description: "Ler totais de agendamentos, listas de pacientes, curva ABC e campanhas. Somente leitura, com o escopo reports:read."
+---
+
+Os totais de agendamentos por situação e tipo, as listas de pacientes que a clínica montou (como faltas recentes ou inativos), a curva ABC de receita e o resultado das campanhas.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/abc-curve` | `reports:read` | Curva ABC de pacientes |
+| `GET` | `/abc-patients` | `reports:read` | Listar pacientes da curva ABC |
+| `GET` | `/appointments-summary` | `reports:read` | Resumo de agendamentos |
+| `GET` | `/campaigns` | `reports:read` | Listar campanhas |
+| `GET` | `/patient-lists` | `reports:read` | Listar listas de pacientes |
+| `GET` | `/patient-lists/{id}/patients` | `reports:read` | Pacientes de uma lista |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `reports:read` é a área **Relatórios e listas** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+`/patient-lists/{id}/patients` devolve o telefone do paciente, porque a lista serve para entrar em contato.
+
+Consultas, faltas e cancelamentos de dezembro:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/appointments-summary?date_from=2026-12-01&date_to=2026-12-31" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Curva ABC de pacientes
+
+`GET /abc-curve`
+
+Quantos pacientes respondem pela maior parte da receita? As classes A, B e C com pacientes e receita, no cálculo mais recente do app (veja `computed_at`). Quem são eles está em `/abc-patients`.
+
+## Listar pacientes da curva ABC
+
+`GET /abc-patients`
+
+Quem são os pacientes que mais geram receita? Todos os da curva, da maior para a menor receita. Os totais por classe estão em `/abc-curve`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `abc_class` | Não | Classe da curva: `A`, `B` ou `C`. |
+
+## Resumo de agendamentos
+
+`GET /appointments-summary`
+
+Quantas consultas, faltas e cancelamentos houve no período? Conta os agendamentos por status e por tipo, da clínica toda ou de um profissional. Até 366 dias.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Sim | Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica. |
+| `date_to` | Sim | Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
+| `professional_id` | Não | Só os agendamentos deste profissional: `id` de qualquer membro da clínica. |
+
+## Listar campanhas
+
+`GET /campaigns`
+
+As campanhas de WhatsApp enviadas a listas de pacientes, da mais recente para a mais antiga, só com as quantidades: nem destinatários, nem texto. Campanhas de listas que filtram por diagnóstico não aparecem.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `status` | Não | Situação da campanha. Valores: `cancelled`, `completed`, `paused`, `queued`, `sending`. |
+
+## Listar listas de pacientes
+
+`GET /patient-lists`
+
+As listas de pacientes que a clínica montou em Listas, como faltas recentes ou inativos. Os pacientes de cada uma estão em `/patient-lists/{id}/patients`. Listas que filtram por diagnóstico não aparecem.
+
+## Pacientes de uma lista
+
+`GET /patient-lists/{id}/patients`
+
+Quem está na lista agora: os filtros dela são aplicados a cada consulta. `count` é o total de pacientes. Traz nome, telefone, última e próxima consulta, faltas e último profissional. Pacientes inativos nunca entram.
+
+## O que não é devolvido
+
+- Listas que filtram por diagnóstico (CID) e as campanhas feitas com elas: não aparecem em nenhuma resposta, nem pelo `id`.
+- As colunas salvas de uma lista, como CPF e e-mail: toda lista traz as mesmas colunas.
+- Os destinatários e o texto das campanhas.
+
+O nome do paciente aparece mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.
