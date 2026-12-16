@@ -8074,7 +8074,7 @@
         "x-required-scope": "appointments:read"
       },
       "patch": {
-        "description": "Altera apenas os campos enviados. Só agendamentos presenciais com `status` `scheduled` ou `confirmed` podem ser alterados; a partir de `confirmed`, apenas `status` pode mudar. Requer o escopo `appointments:write`. Responde `409` com `code` `appointment_status_locked`, `appointment_finalized` (prontuário já preenchido), `appointment_cancelled`, `appointment_requested` (solicitação de paciente, resolvida no aplicativo), `modality_unsupported` (teleconsulta), `slot_blocked`, `outside_working_hours` (o novo horário sai dos horários de atendimento do profissional; `shifts` lista os do dia), `appointment_overlap` (repita com `allow_overlap: true` para encaixar), `room_required`, `appointment_historic_conflict` (troca de profissional com prontuário já preenchido), `type_not_offered` (o novo profissional não atende o tipo deste agendamento) ou `healthplan_conflict` (o novo profissional não atende o convênio deste agendamento: faça pelo aplicativo).",
+        "description": "Altera apenas os campos enviados. Só agendamentos presenciais com `status` `scheduled` ou `confirmed` podem ser alterados; a partir de `confirmed`, apenas `status` pode mudar. Requer o escopo `appointments:write`. Responde `409` com `code` `appointment_status_locked`, `appointment_finalized` (prontuário já preenchido), `appointment_cancelled`, `appointment_requested` (solicitação de paciente, resolvida no aplicativo), `modality_unsupported` (teleconsulta), `slot_blocked`, `outside_working_hours` (o novo horário sai dos horários de atendimento do profissional; `shifts` lista os do dia), `appointment_overlap` (repita com `allow_overlap: true` para encaixar), `room_required`, `appointment_historic_conflict` (troca de profissional com prontuário já preenchido), `type_not_offered` (o novo profissional não atende o tipo deste agendamento), `healthplan_conflict` (o novo profissional não atende o convênio deste agendamento: faça pelo aplicativo) ou `bill_closed` (a troca de profissional muda o valor e a comanda não está aberta). Trocar o profissional atualiza o valor do agendamento e da comanda aberta para o preço dele.",
         "operationId": "appointments_partial_update",
         "parameters": [
           {
@@ -8132,7 +8132,7 @@
     },
     "/api/public/v1/appointments/{public_id}/cancel": {
       "post": {
-        "description": "Cancela o agendamento e devolve o objeto com `status: \"cancelled\"`. Idempotente: cancelar de novo responde `200` com o mesmo objeto. Requer o escopo `appointments:write`. Mesmas recusas `409` da alteração.",
+        "description": "Cancela o agendamento e devolve o objeto com `status: \"cancelled\"`. Idempotente: cancelar de novo responde `200` com o mesmo objeto. Requer o escopo `appointments:write`. Mesmas recusas `409` da alteração, e `appointment_has_paid_bill` quando o agendamento está em uma comanda paga ou fechada: só o aplicativo cancela nesse caso.",
         "operationId": "appointments_cancel",
         "parameters": [
           {

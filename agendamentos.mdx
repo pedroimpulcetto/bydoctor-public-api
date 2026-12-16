@@ -245,7 +245,7 @@ curl -X PATCH \
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `start_at` | `datetime` | Novo início; mesmas regras da criação. |
-| `professional_id` | `integer` | Troca o profissional. O novo profissional precisa atender o tipo do agendamento (senão `409` `type_not_offered`) e aceitar o seu convênio (senão `409` `healthplan_conflict`); o pagador e o valor do agendamento não mudam. Recusado com `409` `appointment_historic_conflict` se o prontuário já tem conteúdo clínico. |
+| `professional_id` | `integer` | Troca o profissional. O novo profissional precisa atender o tipo do agendamento (senão `409` `type_not_offered`) e aceitar o seu convênio (senão `409` `healthplan_conflict`); o pagador não muda. O valor passa a ser o do novo profissional na tabela de preços, e a comanda aberta acompanha, como no aplicativo. Com a comanda já fechada, a troca é recusada se o valor mudar (`409` `bill_closed`). Recusado com `409` `appointment_historic_conflict` se o prontuário já tem conteúdo clínico. |
 | `room_id` | `integer` ou `null` | Troca a sala. `null` volta para a sala padrão da grade do profissional (ou nenhuma, se a clínica não exige sala). |
 | `note` | `string` | Substitui a observação interna. |
 | `status` | `string` | `scheduled` ou `confirmed`, nas duas direções. Os demais status (`checked_in`, `completed`, `no_show`) são definidos apenas pelo aplicativo, porque disparam fluxos financeiros e clínicos. |
@@ -274,7 +274,7 @@ curl -X POST \
 
 Responde `200 OK` com o objeto do agendamento, agora com `status: "cancelled"`. A chamada é **idempotente**: cancelar um agendamento já cancelado responde `200` com o mesmo objeto e não gera um novo evento de webhook.
 
-Só um agendamento presencial com `status: "scheduled"` pode ser cancelado — a mesma regra do aplicativo. Um agendamento `confirmed` precisa voltar para `scheduled` antes (`PATCH {"status": "scheduled"}`); um agendamento com prontuário preenchido não pode ser cancelado (`409` `appointment_finalized`).
+Só um agendamento presencial com `status: "scheduled"` pode ser cancelado — a mesma regra do aplicativo. Um agendamento `confirmed` precisa voltar para `scheduled` antes (`PATCH {"status": "scheduled"}`); um agendamento com prontuário preenchido não pode ser cancelado (`409` `appointment_finalized`). Um agendamento em comanda paga ou fechada também não (`409` `appointment_has_paid_bill`): só o aplicativo cancela nesse caso, depois de um aviso.
 
 O agendamento cancelado continua aparecendo na listagem com `status: "cancelled"` e `updated_at` atualizado, como descrito em [Sincronização](/sincronizacao).
 
@@ -320,6 +320,8 @@ As mensagens exatas de cada validação e as regras de formato estão em [Erros]
 | `appointment_historic_conflict` | A troca de profissional foi recusada porque o prontuário já tem conteúdo clínico. |
 | `type_not_offered` | A troca de profissional foi recusada porque o novo profissional não atende o tipo deste agendamento. Veja [`GET /appointment-types?professional_id=`](/tipos-de-atendimento). |
 | `healthplan_conflict` | A troca de profissional foi recusada porque o novo profissional não aceita o convênio deste agendamento. Troque pelo aplicativo, onde o convênio é escolhido de novo. |
+| `bill_closed` | A troca de profissional muda o valor, mas a comanda do agendamento não está aberta. Reabra a comanda no aplicativo. |
+| `appointment_has_paid_bill` | O cancelamento foi recusado porque o agendamento está em uma comanda paga ou fechada. Para mudar o horário, altere o agendamento; para cancelar mesmo assim, use o aplicativo. |
 
 Ramifique pelo `code`, não pelo texto de `detail` — o texto pode mudar; o código não.
 
