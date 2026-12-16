@@ -102,10 +102,12 @@ Os parâmetros de [`GET /availability`](/disponibilidade) e [`GET /working-hours
 | `order` | `Unknown order. Use one of: updated_at, start_at.` |
 | `start_date` | `start_date cannot be after end_date.` |
 | `end_date` | `end_date must be at most 92 days after start_date.` (lista de agendamentos) |
+| `end_date` | `end_date cannot be before start_date.` (lista de bloqueios de agenda) |
+| `date_to` | `date_to cannot be before date_from.` (listas e relatórios do financeiro) |
 | `active` | `Use "true" or "false".` |
 | `cpf`, `phone` | As mesmas mensagens da escrita de pacientes. |
 
-Parâmetros que a rota não conhece são ignorados, não recusados. Confira o nome do filtro se o resultado não mudar.
+Parâmetros que a rota não conhece são ignorados, não recusados. Confira o nome do filtro se o resultado não mudar. No MCP é diferente: um argumento desconhecido é recusado, com a lista dos aceitos.
 
 ## 401, 403 e 404
 
@@ -113,10 +115,10 @@ Parâmetros que a rota não conhece são ignorados, não recusados. Confira o no
 |---|---|
 | `401` | `Authentication credentials were not provided. Send your API key as "Authorization: Bearer <key>".` |
 | `401` | `Invalid Authorization header format. Send your API key as "Authorization: Bearer <key>".` |
-| `401` | `Invalid API key. Check it was copied whole, or create a new one in Minha Clínica → API e Webhooks.` |
-| `401` | `API key is revoked or expired. Create a new one in Minha Clínica → API e Webhooks.` |
+| `401` | `Invalid API key. Check it was copied whole, or create a new one in Automação → API e Webhooks.` |
+| `401` | `API key is revoked or expired. Create a new one in Automação → API e Webhooks.` |
 | `403` | `This API key does not have the "patients:write" scope.` (com o escopo que falta: o da rota, ou `notifications:send` em uma criação com `notify_patient: true`) |
-| `404` | `No patient with this id in your clinic.` (com o recurso da rota: `appointment`, `patient`, `professional`, `room`, `appointment type`, `health plan`, `calendar block`) |
+| `404` | `No patient with this id in your clinic.` (com o recurso da rota: `appointment`, `patient`, `professional`, `room`, `appointment type`, `health plan`, `calendar block`, `payment`, `payable`, `receivable`, `bank account`) |
 | `404` | `Invalid cursor` (cursor de paginação inválido, ou emitido com outro `order`) |
 
 As mensagens de `401` ainda citam "Minha Clínica". No aplicativo, a aba fica em **Automação → API e Webhooks**.

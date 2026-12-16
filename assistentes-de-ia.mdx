@@ -1,0 +1,124 @@
+---
+title: "Assistentes de IA (MCP)"
+description: "Conectar Claude, Grok Bot, Perplexity, Cursor ou outro assistente compatível à agenda, ao financeiro e à gestão da clínica com uma chave de API, sem instalar nada."
+---
+
+## O que é
+
+O ByDoctor oferece um servidor [MCP](https://modelcontextprotocol.io) (Model Context Protocol) em:
+
+```
+https://mcp.bydoctor.com.br/mcp
+```
+
+É a mesma API pública, usada por um assistente de IA em vez de um sistema seu. O assistente usa uma chave de API da clínica, com os mesmos escopos, os mesmos [limites de uso](/autenticacao#limites-de-uso-rate-limits) e a mesma [atividade da chave](/autenticacao#atividade-da-chave). Não há nada para instalar nem servidor para manter: basta colar o endereço e a chave no assistente.
+
+## Criar a chave
+
+Não existe uma chave especial para IA: qualquer chave da clínica funciona no MCP, criada em **Automação → API e Webhooks**.
+
+Ao criar a chave, a clínica confirma que decide onde ela será conectada (sistemas próprios, softwares de terceiros ou assistentes de IA) e que os dados de pacientes acessados por ela serão enviados para lá, possivelmente para fora do Brasil. A escolha e essa transferência são de responsabilidade da clínica, como controladora dos dados (LGPD).
+
+<Note>
+A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes de fechar a janela.
+</Note>
+
+## Conectar o assistente
+
+<AccordionGroup>
+  <Accordion title="Claude">
+    1. Abra **Personalizar → Conectores → Adicionar → Adicionar conector personalizado**. Nos planos Team e Enterprise, quem adiciona é o proprietário da conta, em **Configurações da organização → Conectores**, e todos os membros passam a usar a mesma chave.
+    2. Cole o endereço `https://mcp.bydoctor.com.br/mcp` e continue.
+    3. Na forma de login, escolha **Chave de API**, mantenha **Authorization: Bearer** e cole **somente a sua chave**: o Claude acrescenta a palavra `Bearer` sozinho.
+    4. Se **Chave de API** não aparecer, escolha **Sem login** e adicione um cabeçalho de requisição chamado `Authorization` com o valor `Bearer SUA_CHAVE`.
+
+    Os nomes dos botões podem variar conforme a versão do Claude. Para trocar a chave depois, remova o conector e adicione de novo.
+  </Accordion>
+  <Accordion title="Claude Code">
+    ```bash
+    claude mcp add --transport http bydoctor https://mcp.bydoctor.com.br/mcp \
+      --header "Authorization: Bearer SUA_CHAVE"
+    ```
+  </Accordion>
+  <Accordion title="Cursor">
+    Adicione ao `mcp.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "bydoctor": {
+          "url": "https://mcp.bydoctor.com.br/mcp",
+          "headers": { "Authorization": "Bearer SUA_CHAVE" }
+        }
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="Grok Bot">
+    1. Em **Connect apps**, escolha **Add a custom connector**, no fim da lista.
+    2. Dê um nome, escolha o tipo **Remote HTTPS** e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em HTTP headers, adicione `Authorization` com o valor `Bearer SUA_CHAVE` e salve em **Add plugin**.
+  </Accordion>
+  <Accordion title="Perplexity">
+    1. Abra **Plugins → Add custom → Add MCP connector → Remote**.
+    2. Dê um nome e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em **Advanced**, escolha **API Key** em Authentication, cole a sua chave e escolha **Streamable HTTP** em Transport.
+  </Accordion>
+  <Accordion title="Mistral (Le Chat)">
+    1. Em Connectors, escolha **Add Connector → Custom MCP Connector**.
+    2. Dê um nome sem espaços, cole o endereço `https://mcp.bydoctor.com.br/mcp` e conecte.
+    3. Na autenticação, use **HTTP Bearer Token** com a sua chave. Só o administrador da conta adiciona conectores.
+  </Accordion>
+  <Accordion title="Microsoft Copilot Studio">
+    1. Em Tools, escolha **Add a tool → New tool → Model Context Protocol**.
+    2. Preencha nome e descrição e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em Authentication, escolha **API key**, tipo **Header**, nome `Authorization`. O valor é `Bearer SUA_CHAVE`.
+  </Accordion>
+  <Accordion title="Gemini CLI">
+    Adicione ao `settings.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "bydoctor": {
+          "httpUrl": "https://mcp.bydoctor.com.br/mcp",
+          "headers": { "Authorization": "Bearer SUA_CHAVE" }
+        }
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="Outro assistente">
+    Funciona qualquer assistente que aceite um servidor MCP remoto (Streamable HTTP) com chave. Informe o endereço `https://mcp.bydoctor.com.br/mcp` e o cabeçalho `Authorization` com o valor `Bearer SUA_CHAVE`.
+  </Accordion>
+</AccordionGroup>
+
+Os nomes dos botões seguem a documentação de cada assistente e podem mudar.
+
+<Note>
+O ChatGPT ainda não é compatível: ele só conecta por login, e não com uma chave de API.
+</Note>
+
+## Prefira uma chave que só consulta
+
+Um assistente lê textos que vieram de fora da clínica, como o nome ou uma observação que um paciente digitou. Um texto assim pode tentar convencer o assistente a fazer algo que ninguém pediu (isso se chama *prompt injection*). Com todas as áreas em **Ver** ou **Sem acesso**, o pior que pode acontecer é o assistente ler o que a chave já permite ler. Com uma área em **Ver e alterar**, ele também pode criar, alterar ou cancelar agendamentos e cadastros.
+
+Por isso, para assistentes, recomendamos uma chave sem **Ver e alterar**. Libere só as áreas que o assistente precisa: para perguntas sobre dinheiro, **Financeiro** em **Ver**; sobre material, **Estoque**. Com menos áreas, o assistente também escolhe melhor: ele só enxerga as ferramentas das áreas da chave. Se a clínica escolher **Ver e alterar**, acompanhe a atividade da chave, onde cada chamada do assistente aparece.
+
+## Limites
+
+Os limites são os mesmos da API e são contados juntos: uma chamada pelo assistente gasta o mesmo orçamento que uma chamada REST com a mesma chave. A ferramenta `me_retrieve` (ou `GET /me`) mostra a chave em uso, a clínica e os limites dela.
+
+## O que o assistente não pode fazer
+
+- Ver prontuário, prescrições ou qualquer conteúdo clínico. Esses dados não existem na API.
+- Ver uma área que a chave não tem, como o [financeiro](/financeiro), o [estoque](/estoque) ou o [faturamento de convênios](/faturamento-de-convenios). Sem a área, as ferramentas dela nem aparecem para o assistente.
+- Alterar qualquer coisa fora de agenda, bloqueios e pacientes. Todas as outras áreas são só leitura: o assistente não lança pagamento, não emite nota e não envia campanha.
+- Apagar qualquer coisa. Não existe exclusão: agendamentos são cancelados e bloqueios de agenda são desativados, e os dois continuam consultáveis.
+- Fazer algo que os escopos da chave não permitem.
+
+## Nomes das ferramentas
+
+Cada ferramenta do MCP corresponde a uma operação da **Referência da API**, com o mesmo nome do `operationId`: por exemplo `appointments_list`, `availability_retrieve`, `patients_list`, `appointments_create` e `finance_summary_retrieve`. Os parâmetros são os mesmos da operação. Nas listas, `next` e `previous` trazem só o cursor (na API REST, trazem a URL completa): passe esse valor no parâmetro `cursor`. O cabeçalho `Idempotency-Key` das escritas vira o argumento `idempotency_key`.
+
+Um argumento que a ferramenta não conhece é recusado, com a lista dos aceitos, e cada filtro aceita um valor por chamada. Assim o assistente corrige a chamada em vez de responder com dados que não foram filtrados.

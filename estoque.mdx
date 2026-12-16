@@ -1,0 +1,114 @@
+---
+title: "Estoque"
+description: "Ler produtos, saldos, lotes, validade, movimentações, entradas e fornecedores. Somente leitura, com o escopo stock:read."
+---
+
+A posição do estoque calculada na hora: saldo, valor, lotes, validade e os alertas de cada produto, mais tudo o que entrou e saiu. Quantidades e valores são texto, para não perder casas decimais.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/procedure-materials` | `stock:read` | Listar materiais por procedimento |
+| `GET` | `/products` | `stock:read` | Listar produtos e saldos |
+| `GET` | `/products/{id}` | `stock:read` | Consultar um produto |
+| `GET` | `/stock-entries` | `stock:read` | Listar entradas de estoque |
+| `GET` | `/stock-movements` | `stock:read` | Listar movimentações de estoque |
+| `GET` | `/stock-summary` | `stock:read` | Resumo do estoque |
+| `GET` | `/suppliers` | `stock:read` | Listar fornecedores |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `stock:read` é a área **Estoque** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+O que está abaixo do mínimo:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/products?below_min=true&is_active=true" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar materiais por procedimento
+
+`GET /procedure-materials`
+
+O que cada tipo de atendimento ou serviço consome do estoque, por unidade, como na ficha técnica do app. O que foi de fato usado está em `/stock-movements?kind=consumption`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `appointment_type_id` | Não | `id` do tipo, o de `/appointment-types`. |
+| `is_active` | Não | `true` só ativas, `false` só inativas. Omitido, as duas. |
+| `product_id` | Não | `id` do produto: os procedimentos que o usam. |
+| `service_id` | Não | `id` do serviço. |
+
+## Listar produtos e saldos
+
+`GET /products`
+
+Os produtos do estoque com saldo, valor, lotes, validade e alertas, calculados agora. O que está acabando? `?below_min=true&is_active=true`. O que vai vencer? `?expiring=true`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `below_min` | Não | `true`: só os que estão abaixo do mínimo. |
+| `category` | Não | Categoria, exatamente como em `category`. |
+| `expired` | Não | `true`: só os que têm lote vencido com saldo. |
+| `expiring` | Não | `true`: só os que têm lote perto de vencer. |
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+| `negative` | Não | `true`: só os de saldo negativo. |
+| `search` | Não | Parte do nome, do código ou do código de barras do produto. |
+
+## Consultar um produto
+
+`GET /products/{id}`
+
+Um produto, com os mesmos campos da lista.
+
+## Listar entradas de estoque
+
+`GET /stock-entries`
+
+As compras recebidas, com fornecedor, itens, lotes e custos, da mais recente para a mais antiga. `payable_id` leva à conta a pagar.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Recebidas a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Recebidas até este dia (inclusive), `YYYY-MM-DD`. |
+| `status` | Não | Situação da entrada. Valores: `active`, `cancelled`. |
+| `supplier_id` | Não | `id` do fornecedor, o de `/suppliers`. |
+
+## Listar movimentações de estoque
+
+`GET /stock-movements`
+
+Tudo que entrou e saiu do estoque, da mais recente para a mais antiga. `consumption` é o material usado em um atendimento; o paciente não aparece.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Movimentações a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Movimentações até este dia (inclusive), `YYYY-MM-DD`. |
+| `entry_id` | Não | `id` da entrada. |
+| `kind` | Não | Tipo da movimentação. Valores: `adjustment`, `consumption`, `opening_balance`, `receipt`, `reversal`, `sale`, `transfer`, `withdrawal`. |
+| `product_id` | Não | `id` do produto. |
+
+## Resumo do estoque
+
+`GET /stock-summary`
+
+Quanto vale o estoque e quantos produtos precisam de atenção agora. Para saber quais são, use `/products` com o filtro de mesmo nome.
+
+## Listar fornecedores
+
+`GET /suppliers`
+
+Os fornecedores do estoque, com CNPJ e contato.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## O que não é devolvido
+
+- O paciente e o atendimento de um material usado: a movimentação `consumption` diz o produto e a quantidade, não em quem foi usado.
+- Descrições de produto e observações de entradas, movimentações e fornecedores.
+
+Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

@@ -1,0 +1,64 @@
+---
+title: "Repasse"
+description: "Ler quanto a clínica deve de repasse a cada profissional e os repasses já fechados. Somente leitura, com o escopo commissions:read."
+---
+
+Quanto cada profissional tem a receber pelo que atendeu. O resumo calcula o período na hora; os repasses fechados são os que a clínica já conferiu, pagos ou não.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/commission-periods` | `commissions:read` | Listar repasses fechados |
+| `GET` | `/commission-periods/{id}` | `commissions:read` | Consultar um repasse fechado |
+| `GET` | `/commissions-summary` | `commissions:read` | Consultar repasse por profissional |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `commissions:read` é a área **Repasse** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+As regras (a porcentagem ou o valor de cada profissional) estão em `/commission-rules`, na área [Configurações da clínica](/configuracoes-da-clinica).
+
+O repasse de dezembro, por profissional:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/commissions-summary?date_from=2026-12-01&date_to=2026-12-31" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar repasses fechados
+
+`GET /commission-periods`
+
+Os repasses que a clínica já fechou, por profissional e período, do mais recente ao mais antigo, com o valor a pagar e se já foi pago. `status=closed` traz os fechados que falta pagar. `date_from` e `date_to` filtram o último dia que o repasse cobre. O que ainda não foi fechado está em `/commissions-summary`.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Repasses que terminam a partir deste dia, `YYYY-MM-DD`. |
+| `date_to` | Não | Repasses que terminam até este dia (inclusive), `YYYY-MM-DD`. |
+| `professional_id` | Não | `id` do profissional. |
+| `status` | Não | Situação do repasse. Valores: `closed`, `paid`. |
+
+## Consultar um repasse fechado
+
+`GET /commission-periods/{id}`
+
+Um repasse fechado pelo `id`.
+
+## Consultar repasse por profissional
+
+`GET /commissions-summary`
+
+Quanto a clínica deve de repasse a cada profissional? Para cada um, a base recebida no período, a parte dele, a da clínica e quanto ainda não foi acertado (`unsettled_amount`), como a tela Repasse do app. Conta pela data em que o dinheiro entrou; estornos já vêm descontados. Um repasse fechado e ainda não pago não está em `unsettled_amount`: veja `/commission-periods?status=closed`. O período vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Sim | Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica. |
+| `date_to` | Sim | Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
+| `professional_id` | Não | Só este profissional (`id` de `/professionals`). |
+
+## O que não é devolvido
+
+- A descrição dos ajustes de um repasse, que é texto livre.
+
+Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

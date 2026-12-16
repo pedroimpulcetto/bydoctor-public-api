@@ -7,7 +7,7 @@ Este guia leva você do zero até receber o primeiro evento de webhook.
 
 <Steps>
   <Step title="Crie uma chave de API">
-    No ByDoctor, acesse **Automação → API e Webhooks** e crie uma nova chave. Escolha **Somente leitura** para consultar agendamentos, horários livres e pacientes, ou **Acesso total** se a integração também vai cadastrar pacientes, criar, alterar ou cancelar agendamentos e bloquear horários da agenda. A permissão de enviar mensagem de WhatsApp ao paciente é marcada à parte. O acesso não pode ser alterado depois: para mudar, crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+    No ByDoctor, acesse **Automação → API e Webhooks** e crie uma nova chave. Escolha o acesso de cada área: **Ver** para consultar, ou **Ver e alterar** se a integração também vai cadastrar pacientes, criar, alterar ou cancelar agendamentos e bloquear horários da agenda. **Financeiro** e as áreas de gestão (comandas, notas fiscais, estoque e outras) só têm **Ver**. A permissão de enviar mensagem de WhatsApp ao paciente é marcada à parte. O acesso não pode ser alterado depois: para mudar, crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
 
     A chave completa é exibida **uma única vez**, no formato `bd_live_<id>.<secret>`. Copie e guarde em um cofre de segredos imediatamente — o ByDoctor armazena apenas o hash e não consegue mostrá-la novamente. Se perdê-la, revogue e crie uma nova.
   </Step>

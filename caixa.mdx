@@ -1,0 +1,40 @@
+---
+title: "Caixa"
+description: "Ler os turnos de caixa de um dia: abertura, pagamentos por forma, sangrias, suprimentos e fechamento. Somente leitura, com o escopo cashier:read."
+---
+
+O dia do caixa, como na tela Conferência do aplicativo: quem abriu e fechou cada turno, quanto entrou em cada forma de pagamento, o dinheiro esperado na gaveta e a diferença contada no fechamento.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/cashier-day` | `cashier:read` | Consultar o caixa de um dia |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `cashier:read` é a área **Caixa** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+O caixa de um dia:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/cashier-day?date=2026-12-15" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Consultar o caixa de um dia
+
+`GET /cashier-day`
+
+Como fechou o caixa? Os turnos abertos num dia, como a tela Conferência do app: quem abriu e fechou, quanto entrou em cada forma de pagamento, sangrias, suprimentos, o dinheiro esperado na gaveta e a diferença contada no fechamento. Traz também os pagamentos do dia recebidos sem caixa aberto. Um turno pertence ao dia em que foi aberto, mesmo que feche no dia seguinte. O motivo das sangrias e as observações do fechamento não são devolvidos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date` | Não | O dia, `YYYY-MM-DD`, no fuso da clínica. Sem ele, o dia de hoje. |
+
+## O que não é devolvido
+
+- O motivo digitado em sangrias e suprimentos.
+- As observações do fechamento e da conferência.
+
+Valores em dinheiro são texto com duas casas decimais (`"150.00"`).

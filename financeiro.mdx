@@ -1,0 +1,487 @@
+---
+title: "Financeiro"
+description: "Ler pagamentos, contas a pagar e a receber, resumo financeiro, fluxo de caixa, DRE, inadimplência e extrato. Somente leitura, com o escopo finance:read."
+---
+
+As rotas do financeiro respondem às perguntas que a clínica faz nas telas de Financeiro do aplicativo: quanto recebeu, o que vence, quem está devendo, como fica o caixa e se o mês deu lucro. Os números vêm das mesmas contas que o aplicativo faz, então batem com a tela correspondente.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/payments` | `finance:read` | Lista os pagamentos recebidos de pacientes |
+| `GET` | `/payments/{id}` | `finance:read` | Detalhe de um pagamento |
+| `GET` | `/payables` | `finance:read` | Lista as parcelas de contas a pagar |
+| `GET` | `/payables/{id}` | `finance:read` | Uma conta a pagar, com as parcelas |
+| `GET` | `/receivables` | `finance:read` | Lista as parcelas de contas a receber |
+| `GET` | `/receivables/{id}` | `finance:read` | Uma conta a receber, com as parcelas |
+| `GET` | `/finance-summary` | `finance:read` | Quanto entrou no período, como a Visão geral |
+| `GET` | `/cash-flow` | `finance:read` | Fluxo de caixa, realizado e projetado |
+| `GET` | `/income-statement` | `finance:read` | DRE gerencial, mês a mês |
+| `GET` | `/delinquency` | `finance:read` | Inadimplência e maiores devedores |
+| `GET` | `/account-statement` | `finance:read` | Extrato de uma conta bancária ou do caixa |
+
+Nenhuma rota tem barra final. Não há escrita: pagamentos, contas e baixas são lançados no aplicativo. Não há eventos de [webhook](/webhooks) do financeiro.
+
+<Note>
+  `finance:read` é a área **Financeiro** do formulário da chave. Só quem já vê o financeiro no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+## Regras comuns
+
+- **Dinheiro é texto** com duas casas decimais e ponto: `"150.00"`, `"-80.00"`. Não converta para número de ponto flutuante antes de somar.
+- **Datas** são `YYYY-MM-DD`, no fuso horário da clínica. `date_from` e `date_to` são inclusivos, e `date_to` antes de `date_from` responde `400`.
+- **Listas** (`/payments`, `/payables`, `/receivables`) têm o mesmo formato paginado das outras (`next`, `previous`, `results`), com `cursor` e `page_size` (padrão 50, máximo 100). `date_from` e `date_to` são opcionais nelas.
+- **Relatórios** (`/finance-summary`, `/cash-flow`, `/income-statement`, `/delinquency`, `/account-statement`) devolvem um objeto só e exigem `date_from` e `date_to`.
+- **Pacientes** aparecem só pelo `id` e pelo nome, mesmo numa chave com Pacientes em **Sem acesso**.
+
+### Limites de período
+
+| Rota | Período máximo |
+|---|---|
+| `/finance-summary`, `/delinquency`, `/account-statement` | 366 dias |
+| `/cash-flow` | `date_to` até 180 dias depois de `date_from` |
+| `/income-statement` | 12 meses, contados por mês inteiro |
+
+Um período acima do limite, ou com `date_to` antes de `date_from`, responde `400` em `date_to`. Por exemplo, em `/finance-summary`, `/delinquency` e `/account-statement`:
+
+```json
+{ "date_to": ["The period must span at most 366 days (date_from to date_to, inclusive)."] }
+```
+
+Em `/cash-flow`, a mensagem é `date_to must be at most 180 days after date_from.`; em `/income-statement`, `The period must span at most 12 months (date_from to date_to, by month).`
+
+Um ano fora de 1900 a 2200 responde `400` no campo, por exemplo `{ "date_from": ["date_from must be between the years 1900 and 2200."] }`.
+
+As listas não têm limite de período.
+
+## Pagamentos
+
+Um pagamento é o dinheiro que um paciente pagou numa comanda: quanto, como, quando e em que conta entrou.
+
+<Warning>
+  `/payments` não é tudo o que entrou. Baixas manuais de contas a receber não são pagamentos e não aparecem aqui, então a soma desta lista pode ficar abaixo do total recebido. Para o total do período, use [`/finance-summary`](#resumo-financeiro).
+</Warning>
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/payments?date_from=2026-12-01&date_to=2026-12-15&status=confirmed"
+```
+
+```json
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 5012,
+      "status": "confirmed",
+      "method": "credit_card",
+      "gross_amount": "300.00",
+      "fee_amount": "9.00",
+      "net_amount": "291.00",
+      "installments": 2,
+      "paid_at": "2026-12-14T16:40:00-03:00",
+      "patient": { "id": 981, "name": "Fulana de Tal" },
+      "bank_account": { "id": 3, "label": "Conta Exemplo" },
+      "bill_id": "0b7c6a52-3f7e-4c1d-9a55-2f1e8d7b6c40",
+      "items": ["Consulta", "Retorno"]
+    }
+  ]
+}
+```
+
+A ordem é do pagamento mais recente ao mais antigo (`paid_at`). A lista inclui os pagamentos cancelados.
+
+| Filtro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Pagos nesse intervalo de dias, inclusivo. |
+| `status` | `string` | `confirmed` (válidos) ou `cancelled` (estornados no aplicativo). |
+| `method` | `string` | `pix`, `credit_card`, `debit_card`, `cash`, `bank_transfer` ou `other`. |
+| `patient_id` | `integer` | Paciente que pagou. |
+| `professional_id` | `integer` | Pagamentos de comandas com alguma linha desse profissional. |
+| `bank_account_id` | `integer` | Conta bancária de destino. |
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | `integer` | Identificador do pagamento. |
+| `status` | `string` | `confirmed` ou `cancelled`. Um pagamento cancelado não entra em nenhum total. |
+| `method` | `string` | Forma de pagamento, com os valores do filtro `method`. |
+| `gross_amount` | `string` | Valor bruto pago, antes da taxa de cartão. |
+| `fee_amount` | `string` | Taxa de cartão. Pode ser uma estimativa: sem a bandeira ou as parcelas, o aplicativo usa a taxa genérica cadastrada. |
+| `net_amount` | `string` | Bruto menos a taxa. |
+| `installments` | `integer` ou `null` | Parcelas no cartão. `null` quando não informado. |
+| `paid_at` | `datetime` | Quando o pagamento foi recebido, no fuso da clínica. |
+| `patient` | `object` ou `null` | `id` e `name` de quem pagou. `null`: pagamento sem paciente informado. |
+| `bank_account` | `object` ou `null` | `id` e `label` da conta de destino. `null`: sem conta informada. |
+| `bill_id` | `string` (UUID) | Comanda a que o pagamento pertence. Um pagamento pode quitar só parte dela. |
+| `items` | `string[]` | Nomes das linhas da comanda: consultas, serviços, produtos, pacotes, cobranças de falta e linhas avulsas. |
+
+`GET /payments/{id}` devolve o mesmo objeto, cancelado ou não. Um `id` inexistente ou de outra clínica responde `404` com `{"detail": "No payment with this id in your clinic."}`.
+
+## Contas a pagar e a receber
+
+Na lista, **cada linha é uma parcela**, não uma conta. Uma conta em três vezes aparece três vezes, cada uma com o vencimento e os valores da sua parcela, e os dados da conta (descrição, categoria, fornecedor ou paciente) se repetem. `payable_id` ou `receivable_id` abre a conta com todas as parcelas.
+
+- `date_from` e `date_to` filtram o **vencimento da parcela**. Para o que vence num dia, use os dois iguais a ele.
+- `status` aceita os quatro valores do campo `status` (`open`, `partial`, `paid`, `cancelled`) e também `overdue`: parcelas `open` ou `partial` vencidas antes de hoje. Atraso não é um `status`: na linha, ele aparece em `is_overdue: true`.
+- Sem `status`, a lista inclui parcelas pagas e de contas canceladas.
+- A ordem é do vencimento mais antigo ao mais novo.
+
+### Listar parcelas a pagar
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/payables?date_from=2026-12-14&date_to=2026-12-20&status=open"
+```
+
+```json
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "payable_id": 214,
+      "installment_number": 2,
+      "installment_count": 3,
+      "due_date": "2026-12-18",
+      "amount": "400.00",
+      "paid_amount": "0.00",
+      "remaining_amount": "400.00",
+      "status": "open",
+      "is_overdue": false,
+      "last_paid_on": null,
+      "description": "Manutenção do ar-condicionado",
+      "category": { "code": "5.2.1", "name": "Manutenção" },
+      "competence_date": "2026-11-01",
+      "bank_account": { "id": 3, "label": "Conta Exemplo" },
+      "origin": "manual",
+      "supplier_name": "Fornecedor Exemplo"
+    }
+  ]
+}
+```
+
+| Filtro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Vencimento da parcela, inclusivo. |
+| `status` | `string` | `open`, `partial`, `paid`, `cancelled` ou `overdue`. |
+| `category` | `string` | Código da categoria (`category.code`). |
+| `bank_account_id` | `integer` | Conta bancária informada na conta. |
+
+### Listar parcelas a receber
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/receivables?status=overdue"
+```
+
+```json
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "receivable_id": 377,
+      "installment_number": 1,
+      "installment_count": 2,
+      "due_date": "2026-12-05",
+      "amount": "250.00",
+      "paid_amount": "100.00",
+      "remaining_amount": "150.00",
+      "status": "partial",
+      "is_overdue": true,
+      "last_paid_on": "2026-12-05",
+      "description": "Comanda de Fulana de Tal",
+      "category": { "code": "4.1.1", "name": "Consultas" },
+      "competence_date": "2026-12-01",
+      "bank_account": null,
+      "origin": "bill",
+      "patient": { "id": 981, "name": "Fulana de Tal" },
+      "payer_name": ""
+    }
+  ]
+}
+```
+
+Mesmos filtros de `/payables`, mais `patient_id` (paciente da conta). `status=overdue` sem datas é a lista completa de quem deve, página a página.
+
+### Campos da linha
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `payable_id` / `receivable_id` | `integer` | `id` da conta. Abre `/payables/{id}` ou `/receivables/{id}`. |
+| `installment_number` | `integer` | Número da parcela, a partir de 1. |
+| `installment_count` | `integer` | Quantas parcelas a conta tem. |
+| `due_date` | `date` | Vencimento da parcela. |
+| `amount` | `string` | Valor da parcela. |
+| `paid_amount` | `string` | Quanto da parcela já foi baixado, pelo valor abatido da parcela (antes de juros, multa e desconto). Baixas estornadas não contam. |
+| `remaining_amount` | `string` | Quanto falta: `amount` menos `paid_amount`. `0.00` em conta cancelada. |
+| `status` | `string` | `open` (nada baixado), `partial` (baixada em parte), `paid` (quitada) ou `cancelled` (a conta foi cancelada). |
+| `is_overdue` | `boolean` | `true` quando a parcela está `open` ou `partial` e venceu antes de hoje, no fuso da clínica. |
+| `last_paid_on` | `date` ou `null` | Dia da baixa mais recente da parcela. `null`: nenhuma baixa. |
+| `description` | `string` | Descrição da conta, como a clínica a digitou. |
+| `category` | `object` | `code` e `name` da categoria no plano de contas da clínica. |
+| `competence_date` | `date` | Data de competência: o mês em que a conta entra na DRE por competência. |
+| `bank_account` | `object` ou `null` | Conta bancária informada na conta. |
+| `origin` | `string` | A pagar: `manual` ou `stock_entry` (entrada de estoque). A receber: `manual`, `bill` (comanda), `appointment` (consulta, contas antigas), `no_show` (falta), `package` (venda de pacote) ou `insurance_guide` (guia de convênio). |
+| `supplier_name` | `string` | Só a pagar. Fornecedor, como a clínica o digitou; vazio se não informado. |
+| `patient` | `object` ou `null` | Só a receber. `id` e `name` do paciente; `null` em conta sem paciente, como a de um convênio. |
+| `payer_name` | `string` | Só a receber. Quem paga, como a clínica o digitou; vazio se não informado. |
+
+### Consultar uma conta
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/payables/214"
+```
+
+```json
+{
+  "id": 214,
+  "amount": "1200.00",
+  "status": "partial",
+  "installment_count": 3,
+  "description": "Manutenção do ar-condicionado",
+  "category": { "code": "5.2.1", "name": "Manutenção" },
+  "competence_date": "2026-11-01",
+  "bank_account": { "id": 3, "label": "Conta Exemplo" },
+  "origin": "manual",
+  "supplier_name": "Fornecedor Exemplo",
+  "installments": [
+    { "installment_number": 1, "due_date": "2026-11-18", "amount": "400.00", "paid_amount": "400.00", "remaining_amount": "0.00", "status": "paid", "is_overdue": false, "last_paid_on": "2026-11-18" },
+    { "installment_number": 2, "due_date": "2026-12-18", "amount": "400.00", "paid_amount": "0.00", "remaining_amount": "400.00", "status": "open", "is_overdue": false, "last_paid_on": null },
+    { "installment_number": 3, "due_date": "2027-01-18", "amount": "400.00", "paid_amount": "0.00", "remaining_amount": "400.00", "status": "open", "is_overdue": false, "last_paid_on": null }
+  ]
+}
+```
+
+A conta traz os campos da conta da linha, mais `id`, `amount` (valor total), `status` da conta (`open`, `partial` quando há alguma baixa, `paid` ou `cancelled`) e `installments`, as parcelas do plano atual por número. Parcelas substituídas num novo parcelamento não aparecem. `/receivables/{id}` tem a mesma forma, com `patient` e `payer_name` no lugar de `supplier_name`.
+
+Um `id` inexistente ou de outra clínica responde `404` com `{"detail": "No payable with this id in your clinic."}` (ou `receivable`).
+
+## Resumo financeiro
+
+Quanto a clínica recebeu no período, aberto por forma de pagamento, conta, profissional, procedimento e origem, mais o ticket médio: os números da Visão geral do aplicativo.
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/finance-summary?date_from=2026-12-01&date_to=2026-12-15"
+```
+
+```json
+{
+  "date_from": "2026-12-01",
+  "date_to": "2026-12-15",
+  "received": { "gross": "4500.00", "fees": "60.00", "net": "4440.00", "count": 18 },
+  "by_payment_method": [
+    { "method": "pix", "gross": "2500.00", "fees": "0.00", "net": "2500.00", "count": 10 },
+    { "method": "credit_card", "gross": "2000.00", "fees": "60.00", "net": "1940.00", "count": 8 }
+  ],
+  "by_bank_account": [
+    { "bank_account_id": 3, "label": "Conta Exemplo", "gross": "4500.00", "fees": "60.00", "net": "4440.00" }
+  ],
+  "by_professional": [
+    { "professional_id": 12, "name": "Profissional Exemplo", "gross": "3900.00" }
+  ],
+  "by_procedure": [
+    { "appointment_type_id": 4, "name": "Consulta", "gross": "3900.00", "count": 15 }
+  ],
+  "by_origin": [
+    { "origin": "appointments", "gross": "3900.00", "count": 15 },
+    { "origin": "packages", "gross": "600.00", "count": 3 }
+  ],
+  "average_ticket": { "value": "260.00", "revenue": "3900.00", "appointment_count": 15 }
+}
+```
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Obrigatórios. Período, até 366 dias. |
+| `professional_id` | `integer` | Opcional. Filtra por um profissional; veja abaixo o que muda em cada bloco. Aceita quem já saiu da clínica. |
+
+O que cada valor quer dizer:
+
+- **`received`** é o dinheiro recebido no período, pela data do pagamento ou da baixa: pagamentos de pacientes **e** baixas de contas a receber. É a soma de `by_payment_method`. `gross` é antes das taxas de cartão, `fees` são as taxas e `net` é o líquido. `count` conta pagamentos e baixas.
+- **`by_payment_method`**: `method` é `null` numa baixa antiga sem forma informada.
+- **`by_bank_account`**: `bank_account_id` é o que [`/account-statement`](#extrato-de-uma-conta) aceita; `null` com `label` `Sem conta informada` para o recebido sem conta.
+- **`by_professional`** é rateado pelas linhas da comanda. A venda de pacotes entra em `received` e em `by_origin`, mas não aqui, então a soma desta lista pode ser menor que `received.gross`.
+- **`by_origin`**: `appointments` (atendimentos), `packages` (venda de pacotes) ou `other`.
+- **`by_procedure`** não soma `received`: deixa de fora as linhas sem atendimento (produtos, itens avulsos), a venda de pacotes e as baixas de contas sem atendimento vinculado.
+- **`average_ticket`** é a receita de consultas do período (por competência) dividida pelos atendimentos realizados no período. Não deriva de `received`. `value` é `null` sem atendimentos realizados.
+
+Com `professional_id`, os blocos não medem a mesma coisa:
+
+- **A receita do profissional é `by_professional`**: a parte dele em cada pagamento e baixa, rateada pelas linhas da comanda.
+- **`received`, `by_payment_method` e `by_bank_account`** trazem o valor inteiro de cada pagamento de uma comanda em que ele tem uma linha, mesmo dividida com outros profissionais, e de cada baixa de conta a receber vinculada a um atendimento dele. **Não os some entre profissionais**: um pagamento de R$ 500 numa comanda com Dr. A (R$ 200) e Dr. B (R$ 300) dá `received.gross` `500.00` no filtro de cada um, e `by_professional` `200.00` e `300.00`.
+- **`by_procedure` e `by_origin`** trazem a parte dele nos pagamentos e o valor inteiro das baixas vinculadas a um atendimento dele; `packages` e `other` ficam zerados.
+- **`average_ticket`** divide a receita de consultas lançada para ele (a de uma comanda dividida com outro profissional não é lançada para ninguém e fica de fora) pelos atendimentos realizados dele.
+
+## Fluxo de caixa
+
+Como fica o caixa até uma data: o saldo de hoje e, dia a dia, cada entrada e saída com o saldo acumulado, como a tela Fluxo de caixa. Mistura o que já aconteceu (`kind: realized`) com o que se espera (`kind: projected`).
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/cash-flow?date_from=2026-12-14&date_to=2026-12-31"
+```
+
+```json
+{
+  "balance_today": "8200.00",
+  "entries": [
+    { "kind": "realized", "date": "2026-12-14", "source": "payment", "record_id": null, "description": "Recebimentos de consultas", "category": null, "count": 4, "due_date": null, "is_overdue": false, "is_gross": false, "signed_amount": "900.00", "running_balance": "8500.00" },
+    { "kind": "realized", "date": "2026-12-14", "source": "cash_movement", "record_id": 61, "description": "Sangria do caixa", "category": null, "count": null, "due_date": null, "is_overdue": false, "is_gross": false, "signed_amount": "-300.00", "running_balance": "8200.00" },
+    { "kind": "projected", "date": "2026-12-18", "source": "payable", "record_id": 214, "description": "Manutenção do ar-condicionado", "category": "5.2.1", "count": null, "due_date": "2026-12-18", "is_overdue": false, "is_gross": false, "signed_amount": "-400.00", "running_balance": "7800.00" },
+    { "kind": "projected", "date": "2026-12-21", "source": "scheduled_appointments", "record_id": null, "description": "Consultas previstas", "category": null, "count": 6, "due_date": null, "is_overdue": false, "is_gross": true, "signed_amount": "1500.00", "running_balance": "9300.00" }
+  ]
+}
+```
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Obrigatórios. `date_to` no máximo 180 dias depois de `date_from`. |
+
+- **`realized`** é dinheiro que entrou ou saiu de uma conta bancária ou do caixa: pagamentos de pacientes (somados por dia), baixas de contas a pagar e a receber, repasses pagos, sangrias, suprimentos e saldos de abertura.
+- **`projected`** é o que ainda se espera: o que falta das parcelas em aberto (no vencimento, ou hoje se já venceram), repasses fechados e não pagos (hoje) e o que falta receber das consultas agendadas (somado por dia). Projeções só entram quando `date_to` é hoje ou depois.
+- **`running_balance`** parte do saldo real ao fim da véspera de `date_from` e soma cada linha, projeções incluídas. **`balance_today`** é o saldo real hoje, somando todas as contas bancárias e o caixa.
+- **Estornos:** um movimento estornado não aparece. O estorno é lançado no dia do original e o anula.
+- **Sangria e suprimento** (`source: cash_movement`) trazem sempre o texto fixo `Sangria do caixa` ou `Suprimento do caixa`, nunca o motivo digitado no aplicativo.
+- **`is_gross: true`** marca as consultas agendadas: valor bruto, antes das taxas de cartão.
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `kind` | `string` | `realized` ou `projected`. |
+| `date` | `date` | Dia da linha. Uma parcela projetada já vencida aparece no dia de hoje. |
+| `due_date` | `date` ou `null` | Vencimento, nas linhas de `payable` e `receivable`. |
+| `is_overdue` | `boolean` | `true` numa parcela projetada que venceu antes de hoje. |
+| `source` | `string` | `payment`, `payable`, `receivable`, `commission` (repasse), `cash_movement`, `opening_balance` (saldo de abertura de uma conta bancária), `scheduled_appointments` ou `other`. |
+| `record_id` | `integer` ou `null` | A conta em `/payables/{id}` ou `/receivables/{id}`, o período de repasse, a sangria ou suprimento, ou a conta bancária do saldo de abertura. `null` em `payment`, `scheduled_appointments` e `other`. |
+| `description` | `string` | Em `payable` e `receivable`, a descrição da conta; em `commission`, `Repasse <referência do período>`; em `cash_movement`, o texto fixo acima; em `opening_balance`, `Saldo de abertura - <nome da conta>`; nas outras, um texto fixo do aplicativo. |
+| `category` | `string` ou `null` | Código da categoria (`category.code`), só em `payable` e `receivable`. |
+| `count` | `integer` ou `null` | Quantos pagamentos (`payment`) ou consultas (`scheduled_appointments`) a linha soma. Em `payment`, inclui os pagamentos do dia que foram cancelados (o valor já os desconta). |
+| `signed_amount` | `string` | Positivo entra, negativo sai. |
+| `running_balance` | `string` | Saldo acumulado depois desta linha. |
+| `is_gross` | `boolean` | `true` nas consultas agendadas. |
+
+## DRE
+
+Deu lucro? A DRE gerencial da clínica, mês a mês, como a tela DRE: receita bruta, deduções, custos, despesas e resultado.
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/income-statement?date_from=2026-11-01&date_to=2026-12-31&basis=cash"
+```
+
+```json
+{
+  "basis": "cash",
+  "months": ["2026-11-01", "2026-12-01"],
+  "lines": [
+    { "key": "gross_revenue", "name": "Receita bruta de serviços", "kind": "item", "values": ["9000.00", "4500.00"], "total": "13500.00", "percent_of_revenue": "100.00", "children": [] },
+    { "key": "operating_expenses", "name": "(-) Despesas operacionais", "kind": "item", "values": ["-3000.00", "-1200.00"], "total": "-4200.00", "percent_of_revenue": "-31.11", "children": [
+      { "key": "rent", "name": "Aluguel", "kind": "item", "values": ["-2000.00", "-800.00"], "total": "-2800.00", "percent_of_revenue": "-20.74" }
+    ] },
+    { "key": "net_result", "name": "(=) Resultado líquido", "kind": "subtotal", "values": ["6000.00", "3300.00"], "total": "9300.00", "percent_of_revenue": "68.89", "children": [] }
+  ],
+  "cash_summary": [
+    { "month": "2026-11-01", "opening": "5000.00", "inflows": "9000.00", "outflows": "3000.00", "closing": "11000.00" },
+    { "month": "2026-12-01", "opening": "11000.00", "inflows": "4500.00", "outflows": "1200.00", "closing": "14300.00" }
+  ]
+}
+```
+
+O exemplo mostra três linhas; a resposta real traz todas as linhas da DRE.
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Obrigatórios. Conta **meses inteiros**: `date_from` vale desde o dia 1 do seu mês e `date_to` até o último dia do seu. No máximo 12 meses. |
+| `basis` | `string` | `cash` (padrão): regime de caixa, pela data em que o dinheiro foi pago ou baixado. `accrual`: regime de competência, pela data de competência. |
+
+- **`months`** traz o primeiro dia de cada mês; cada `values` tem um valor por mês, na mesma ordem, e `total` é a soma.
+- **`lines`**: deduções, custos e despesas vêm negativos. `kind: subtotal` é o resultado das linhas acima (receita líquida, lucro bruto, resultado operacional e líquido). `name` é o nome da linha como o aplicativo a mostra. `key` é um identificador estável, por exemplo `gross_revenue`, `net_revenue`, `operating_expenses`, `card_fees` e `net_result`; a lista completa está na **Referência da API**, em `income_statement_retrieve`. `children` detalha despesas operacionais, despesas financeiras e outras receitas; nas outras linhas, vem vazio.
+- **`percent_of_revenue`** é `total` em percentual da receita bruta do período, por exemplo `42.50`; `null` sem receita bruta.
+- **`cash_summary`** é o resumo de caixa de cada mês e não muda com `basis`. `inflows` são pagamentos de pacientes (líquidos) e baixas de contas a receber; `outflows`, baixas de contas a pagar e repasses pagos. `closing` pode diferir de `opening + inflows - outflows`: sangrias, suprimentos e saldos de abertura mudam o saldo sem entrar nessas somas.
+- Os valores são da clínica inteira; não há filtro por profissional.
+
+## Inadimplência
+
+Quem está devendo: o total em atraso, a taxa de inadimplência e os maiores devedores, como a tela Inadimplência.
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/delinquency?date_from=2026-10-01&date_to=2026-12-31"
+```
+
+```json
+{
+  "overdue_total": "750.00",
+  "overdue_count": 4,
+  "total_due": "3000.00",
+  "overdue_rate": "25.00",
+  "top_debtors": [
+    { "patient_id": 981, "name": "Fulana de Tal", "total": "450.00", "count": 2 },
+    { "patient_id": null, "name": "Outros", "total": "300.00", "count": 2 }
+  ],
+  "by_month": [
+    { "month": "2026-11-01", "total": "300.00" },
+    { "month": "2026-12-01", "total": "450.00" }
+  ]
+}
+```
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `date_from`, `date_to` | `date` | Obrigatórios. Período de **vencimento** das parcelas, até 366 dias. |
+
+O relatório conta as parcelas de contas a receber em aberto **com vencimento no período**, pelo que ainda falta receber de cada uma. Uma parcela vencida antes de `date_from` fica de fora.
+
+- **`total_due`** soma todas essas parcelas, vencidas ou não; **`overdue_total`** e **`overdue_count`**, só as vencidas antes de hoje.
+- **`overdue_rate`** é `overdue_total` em percentual de `total_due`; `null` quando `total_due` é zero.
+- **`top_debtors`** traz só os **10 maiores** devedores. `patient_id` é `null` numa conta sem paciente; `name` é o paciente, o pagador digitado na conta ou `Outros`.
+- **`by_month`** soma o atraso pelo mês de vencimento.
+
+Para ver todos os devedores, parcela a parcela, use [`GET /receivables?status=overdue`](#listar-parcelas-a-receber) com os mesmos `date_from` e `date_to`.
+
+## Extrato de uma conta
+
+O extrato de uma conta bancária ou do caixa da clínica, como a tela Extrato: o saldo no início, cada movimento com o saldo acumulado e o saldo no fim. Só o que aconteceu, nada projetado; para o que se espera, use [`/cash-flow`](#fluxo-de-caixa).
+
+```bash
+curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/account-statement?account=cash&date_from=2026-12-14&date_to=2026-12-14"
+```
+
+```json
+{
+  "account": { "kind": "cash", "id": null, "label": "Caixa" },
+  "opening_balance": "1200.00",
+  "closing_balance": "1350.00",
+  "entries": [
+    { "date": "2026-12-14", "source": "payment", "record_id": null, "description": "Recebimentos de consultas", "category": null, "count": 3, "signed_amount": "450.00", "running_balance": "1650.00" },
+    { "date": "2026-12-14", "source": "cash_movement", "record_id": 61, "description": "Sangria do caixa", "category": null, "count": null, "signed_amount": "-300.00", "running_balance": "1350.00" }
+  ]
+}
+```
+
+| Parâmetro | Tipo | Descrição |
+|---|---|---|
+| `account` | `string` | Obrigatório. `cash` para o caixa, ou o `id` de uma conta bancária da clínica, ativa ou não (os `bank_account_id` de `/finance-summary`). |
+| `date_from`, `date_to` | `date` | Obrigatórios. Até 366 dias. |
+
+- **`account`**: `kind` é `cash` ou `bank_account`; `id` é `null` no caixa.
+- **`opening_balance`** é o saldo ao fim do dia anterior a `date_from`; **`closing_balance`**, ao fim de `date_to`.
+- **`entries`** têm os mesmos campos das linhas do fluxo de caixa, sem `kind`, `due_date`, `is_overdue` e `is_gross`. Os pagamentos de pacientes do mesmo dia vêm somados numa linha; um movimento estornado não aparece; sangrias e suprimentos trazem o texto fixo.
+
+Um `account` que não é `cash` nem um número responde `400`. O `id` de uma conta que não é da clínica responde `404` com `{"detail": "No bank account with this id in your clinic."}`.
+
+## O que a API não devolve
+
+- **Observações e anotações** digitadas pela equipe em pagamentos, contas e baixas.
+- **O motivo de uma sangria ou suprimento**: a linha traz `Sangria do caixa` ou `Suprimento do caixa`.
+- **Dados do paciente** além de `id` e `name`.
+- **Conteúdo clínico** de qualquer tipo. Ele não existe na API.
+
+Os campos de texto que a API devolve são os que identificam o registro: a descrição de uma conta, o fornecedor ou o pagador, os nomes das linhas de uma comanda e o nome de uma conta bancária, como a clínica os digitou.
+
+## Pelo assistente de IA
+
+No [MCP](/assistentes-de-ia), cada rota é uma ferramenta com o nome do `operationId`: `payments_list`, `payments_retrieve`, `payables_list`, `payables_retrieve`, `receivables_list`, `receivables_retrieve`, `finance_summary_retrieve`, `cash_flow_retrieve`, `income_statement_retrieve`, `delinquency_retrieve` e `account_statement_retrieve`. Elas só aparecem para uma chave com a área Financeiro.

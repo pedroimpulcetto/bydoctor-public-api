@@ -1,0 +1,64 @@
+---
+title: "Notas fiscais"
+description: "Ler as notas fiscais de serviço (NFS-e) da clínica e os totais do período. Somente leitura, com o escopo invoices:read."
+---
+
+As notas fiscais de serviço (NFS-e) emitidas pelo ByDoctor, com valor, situação, tomador e a comanda de origem, e os totais do período por situação. Emitir e cancelar nota continua só no aplicativo.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/invoices` | `invoices:read` | Listar notas fiscais |
+| `GET` | `/invoices-summary` | `invoices:read` | Consultar totais de notas fiscais |
+| `GET` | `/invoices/{id}` | `invoices:read` | Consultar uma nota fiscal |
+
+Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `invoices:read` é a área **Notas fiscais** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+Quanto a clínica emitiu em dezembro:
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/invoices-summary?date_from=2026-12-01&date_to=2026-12-31" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Listar notas fiscais
+
+`GET /invoices`
+
+As notas fiscais de serviço (NFS-e) emitidas pela clínica e pelos profissionais, da mais recente à mais antiga, com valor, situação, tomador, profissional e comanda. Inclui as canceladas e as recusadas: `status=authorized` traz só as emitidas. `date_from` e `date_to` usam a data fiscal da nota: a da autorização pela prefeitura ou, enquanto não autorizada, a do envio. Uma nota enviada em 30/06 e autorizada em 01/07 é de julho. Para totais do período, use `/invoices-summary`. O CPF do tomador, o texto da nota e o PDF não são devolvidos.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Não | Notas com `fiscal_date` a partir deste dia, `YYYY-MM-DD`, no fuso da clínica. |
+| `date_to` | Não | Notas com `fiscal_date` até este dia (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
+| `professional_id` | Não | `id` do profissional responsável. |
+| `status` | Não | Situação da nota. Valores: `authorized`, `cancelled`, `error`, `pending`, `processing`. |
+
+## Consultar totais de notas fiscais
+
+`GET /invoices-summary`
+
+Quanto a clínica emitiu de nota no período: quantidade e valor das notas emitidas, em processamento, recusadas e canceladas, como os cartões da tela Notas fiscais do app. O período usa a data fiscal da nota: a da autorização pela prefeitura ou, enquanto não autorizada, a do envio. Uma nota enviada em 30/06 e autorizada em 01/07 é de julho. Vai de `date_from` a `date_to`, inclusive, no fuso da clínica, com no máximo 366 dias.
+
+| Parâmetro | Obrigatório | Descrição |
+|---|---|---|
+| `date_from` | Sim | Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica. |
+| `date_to` | Sim | Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
+| `professional_id` | Não | Só as notas deste profissional (`id` de `/professionals`). |
+
+## Consultar uma nota fiscal
+
+`GET /invoices/{id}`
+
+Uma nota fiscal pelo `id`, em qualquer situação.
+
+## O que não é devolvido
+
+- CPF, e-mail e endereço do tomador.
+- O texto da nota (discriminação), o código de verificação e os links do PDF e do XML, que abrem um documento com o CPF.
+- A mensagem de erro de uma nota recusada: ela está no aplicativo.
+
+O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.
