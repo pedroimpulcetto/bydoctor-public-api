@@ -1,6 +1,6 @@
 ---
 title: "Assistentes de IA (MCP)"
-description: "Conectar Claude, Claude Code, Cursor ou outro assistente compatível à agenda e ao financeiro da clínica com uma chave de API, sem instalar nada."
+description: "Conectar Claude, Grok Bot, Perplexity, Cursor ou outro assistente compatível à agenda e ao financeiro da clínica com uma chave de API, sem instalar nada."
 ---
 
 ## O que é
@@ -54,10 +54,46 @@ A chave aparece uma única vez, na criação. Guarde-a em um lugar seguro antes 
     }
     ```
   </Accordion>
-  <Accordion title="Outro cliente">
-    Transporte Streamable HTTP, com o cabeçalho `Authorization: Bearer <chave>`.
+  <Accordion title="Grok Bot">
+    1. Em **Connect apps**, escolha **Add a custom connector**, no fim da lista.
+    2. Dê um nome, escolha o tipo **Remote HTTPS** e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em HTTP headers, adicione `Authorization` com o valor `Bearer SUA_CHAVE` e salve em **Add plugin**.
+  </Accordion>
+  <Accordion title="Perplexity">
+    1. Abra **Plugins → Add custom → Add MCP connector → Remote**.
+    2. Dê um nome e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em **Advanced**, escolha **API Key** em Authentication, cole a sua chave e escolha **Streamable HTTP** em Transport.
+  </Accordion>
+  <Accordion title="Mistral (Le Chat)">
+    1. Em Connectors, escolha **Add Connector → Custom MCP Connector**.
+    2. Dê um nome sem espaços, cole o endereço `https://mcp.bydoctor.com.br/mcp` e conecte.
+    3. Na autenticação, use **HTTP Bearer Token** com a sua chave. Só o administrador da conta adiciona conectores.
+  </Accordion>
+  <Accordion title="Microsoft Copilot Studio">
+    1. Em Tools, escolha **Add a tool → New tool → Model Context Protocol**.
+    2. Preencha nome e descrição e cole o endereço `https://mcp.bydoctor.com.br/mcp`.
+    3. Em Authentication, escolha **API key**, tipo **Header**, nome `Authorization`. O valor é `Bearer SUA_CHAVE`.
+  </Accordion>
+  <Accordion title="Gemini CLI">
+    Adicione ao `settings.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "bydoctor": {
+          "httpUrl": "https://mcp.bydoctor.com.br/mcp",
+          "headers": { "Authorization": "Bearer SUA_CHAVE" }
+        }
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="Outro assistente">
+    Funciona qualquer assistente que aceite um servidor MCP remoto (Streamable HTTP) com chave. Informe o endereço `https://mcp.bydoctor.com.br/mcp` e o cabeçalho `Authorization` com o valor `Bearer SUA_CHAVE`.
   </Accordion>
 </AccordionGroup>
+
+Os nomes dos botões seguem a documentação de cada assistente e podem mudar.
 
 <Note>
 O ChatGPT ainda não é compatível: ele só conecta por login, e não com uma chave de API.
