@@ -12,12 +12,16 @@ Toda resposta de erro diz o que foi recusado **e o que é aceito**. As mensagens
 | `400 Bad Request` | `{"campo": ["mensagem"]}`, uma lista por campo | Corpo ou filtro inválido. Vários campos podem vir juntos. Um erro que não é de um campo específico vem em `non_field_errors`. |
 | `401 Unauthorized` | `{"detail": "mensagem"}` | Chave ausente, mal formatada, inválida, revogada ou expirada. |
 | `403 Forbidden` | `{"detail": "mensagem"}` | A chave não tem o escopo da rota, ou o escopo `notifications:send` ao criar com `notify_patient: true`. A mensagem nomeia o escopo. |
-| `404 Not Found` | `{"detail": "mensagem"}` | `id` inexistente, inativo ou de outra clínica. A mensagem nomeia o recurso. Também um cursor de paginação inválido. |
-| `405 Method Not Allowed` | `{"detail": "mensagem"}` | Método que a rota não aceita, como `DELETE`. |
-| `409 Conflict` | `{"code": "...", "detail": "mensagem"}` | Uma regra de negócio recusou a escrita. Veja os códigos em [Agendamentos](/agendamentos#erros) e [Pacientes](/pacientes#erros), e `calendar_block_inactive` em [Bloqueios de agenda](/bloqueios-de-agenda#alterar-um-bloqueio). Alguns códigos trazem um campo a mais: `overlaps`, `shifts` ou `fields`. |
+| `403 Forbidden` | `{"code": "key_predates_operation", "detail": "mensagem"}` | A chave tem o escopo, mas foi criada antes de a operação existir. Crie uma chave nova. |
+| `404 Not Found` | `{"detail": "mensagem"}` | `id` inexistente, inativo, malformado ou de outra clínica. A mensagem nomeia o recurso. Também um cursor de paginação inválido. |
+| `404 Not Found` | `{"code": "not_found", "detail": "No such route. See GET /api/public/v1/openapi.json."}` | O caminho não existe sob `/api/public/v1/`. |
+| `405 Method Not Allowed` | `{"detail": "mensagem"}` | Método que a rota não aceita, como `DELETE` em um agendamento. |
+| `409 Conflict` | `{"code": "...", "detail": "mensagem"}` | Uma regra de negócio recusou a escrita. Veja os códigos em [Agendamentos](/agendamentos#erros) e [Pacientes](/pacientes#erros), e os de [Bloqueios de agenda](/bloqueios-de-agenda#erros). Alguns códigos trazem um campo a mais: `overlaps`, `shifts` ou `fields`. |
 | `415 Unsupported Media Type` | `{"detail": "mensagem"}` | Corpo num formato que a API não lê, como `text/plain`. Envie JSON com `Content-Type: application/json`. |
 | `422 Unprocessable Entity` | `{"code": "idempotency_key_reused", "detail": "mensagem"}` | `Idempotency-Key` repetida com outro corpo ou em outro endpoint. |
 | `429 Too Many Requests` | `{"detail": "mensagem"}` + cabeçalho `Retry-After` | Limite de requisições excedido: o geral ou o de escritas. Veja [Autenticação](/autenticacao#limites-de-uso-rate-limits). |
+
+Escritas das áreas de gestão trazem outros códigos de `409` e mensagens de `400`, descritos na página de cada área e em cada operação da **Referência da API**.
 
 Um JSON malformado (por exemplo, uma vírgula depois do último campo) responde `400` com `{"detail": "JSON parse error - ..."}`, apontando a linha e a coluna do problema.
 
@@ -42,6 +46,8 @@ Estas regras valem para o corpo e para os filtros de todas as rotas.
 
 ### Agendamentos
 
+Um `PATCH` com corpo vazio não é erro: responde `200` com o objeto atual e não grava nada. Vale para agendamentos, pacientes e bloqueios de agenda.
+
 | Campo | Mensagem | Como resolver |
 |---|---|---|
 | `start_at` | `start_at must be on a whole minute: seconds and fractions must be 00, e.g. 2026-10-03T14:00:00-03:00.` | Zere os segundos. |
@@ -53,7 +59,6 @@ Estas regras valem para o corpo e para os filtros de todas as rotas.
 | `room_id` | `No active room with this id in your clinic. List them with GET /rooms.` | Veja [Salas](/salas). |
 | `status` | `"X" is not a valid choice. Use one of: scheduled, confirmed.` | Só esses dois status são escritos pela API. |
 | `notify_patient` | `notify_patient cannot be used with a start_at in the past.` | Avise o paciente só de agendamentos futuros, ou crie sem `notify_patient`. |
-| `non_field_errors` | `Send at least one field to change.` | `PATCH` com corpo vazio, ou só com `allow_overlap`. |
 
 Um id de outra clínica recebe a mesma mensagem de um id inexistente: a API nunca confirma que um id existe fora da sua clínica.
 
@@ -65,19 +70,15 @@ Um id de outra clínica recebe a mesma mensagem de um id inexistente: a API nunc
 | `cpf` | `Invalid CPF: it must have 11 digits with valid check digits, with or without punctuation (e.g. 529.982.247-25). CPFs with every digit repeated, like 999.999.999-99, are rejected.` | Envie um CPF real; os dígitos verificadores são conferidos. |
 | `phone` | `Invalid phone number: send the area code (DDD) and number, e.g. (11) 98765-4321 or +5511987654321. Without a leading +, 10 or 11 digits are read as a Brazilian number.` | Inclua o DDD. |
 | `birth_date` | `birth_date cannot be in the future.` | — |
-| `non_field_errors` | `Send at least one field to change.` | `PATCH` com corpo vazio. |
 
 ### Bloqueios de agenda
 
 | Campo | Mensagem | Como resolver |
 |---|---|---|
-| `professional_id` | `No active professional with this id in your clinic. List them with GET /professionals.` | Veja [Profissionais](/profissionais). |
-| `type` | `This field is required. Use one of: full_day, time_range.` | Obrigatório na criação. |
+| `professional_id` | `No active member with this id in your clinic.` | O `id` não é de um membro ativo da clínica. |
 | `type` | `"X" is not a valid choice. Use one of: full_day, time_range.` | Só esses dois valores existem. |
-| `date` | `date must be between AAAA-MM-DD and AAAA-MM-DD (today to two years ahead).` | A mensagem traz as datas-limite do dia. |
 | `start_time` | `start_time and end_time are required for time_range blocks.` | Envie os dois horários em um bloqueio `time_range`. |
 | `start_time` | `start_time must be before end_time.` | Corrija a ordem dos horários. |
-| `non_field_errors` | `Send at least one field to change.` | `PATCH` com corpo vazio, ou só com campos que o `PATCH` não aceita, como `active`. |
 
 ### Disponibilidade e horários de atendimento
 
@@ -118,7 +119,17 @@ Parâmetros que a rota não conhece são ignorados, não recusados. Confira o no
 | `401` | `Invalid API key. Check it was copied whole, or create a new one in Automação → API e Webhooks.` |
 | `401` | `API key is revoked or expired. Create a new one in Automação → API e Webhooks.` |
 | `403` | `This API key does not have the "patients:write" scope.` (com o escopo que falta: o da rota, ou `notifications:send` em uma criação com `notify_patient: true`) |
+| `403` | `This key was created before this operation existed in the API. Create a new key to use it.` (com `"code": "key_predates_operation"`) |
+| `404` | `No such route. See GET /api/public/v1/openapi.json.` (com `"code": "not_found"`: caminho que não existe sob `/api/public/v1/`) |
 | `404` | `No patient with this id in your clinic.` (com o recurso da rota: `appointment`, `patient`, `professional`, `room`, `appointment type`, `health plan`, `calendar block`, `payment`, `payable`, `receivable`, `bank account`) |
 | `404` | `Invalid cursor` (cursor de paginação inválido, ou emitido com outro `order`) |
 
 As mensagens de `401` ainda citam "Minha Clínica". No aplicativo, a aba fica em **Automação → API e Webhooks**.
+
+### `key_predates_operation`
+
+Chaves criadas antes da versão 1.72.49 (27/12/2026) não alcançam as leituras novas, mesmo em uma área que já leem. A checagem de escopo vem primeiro: sem o escopo, a resposta é a mensagem acima com o nome dele; só uma chave que o tem recebe `key_predates_operation`. Não adianta tentar de novo: crie uma chave nova em **Automação → API e Webhooks** e troque-a na integração. Veja [Autenticação](/autenticacao#chaves-criadas-antes-desta-versão).
+
+### Caminho inexistente e id malformado
+
+Um caminho que a API não roteia sob `/api/public/v1/` responde `404` em JSON com `code: "not_found"`, não mais uma página HTML. Um id malformado no caminho (por exemplo `/patients/abc`) responde o mesmo `404` de um id desconhecido daquele recurso, como `No patient with this id in your clinic.`. Ids com UUID são aceitos com ou sem hífens.

@@ -1,0 +1,103 @@
+---
+title: "Painel da clínica"
+description: "Ler e operar o painel de atendimento da clínica: colunas, chegadas e atendimentos em andamento. Escopos clinic_board:read e clinic_board:write."
+---
+
+O painel da clínica é o quadro de atendimento do dia, em colunas (por exemplo Recepção, Espera e Em consulta). Cada paciente que chega vira um atendimento, que se move de coluna em coluna até ser encerrado. As colunas são definidas pela clínica.
+
+Com a chave, você lê o painel inteiro, registra chegadas, move e encerra atendimentos e monta as colunas. Vale para o atendimento de qualquer profissional.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/board-sections`, `/board-sections/{id}` | `clinic_board:read` | Colunas do painel |
+| `GET` | `/board-visits`, `/board-visits/{id}` | `clinic_board:read` | Atendimentos do painel |
+| `GET` | `/board-visits/{id}/moves` | `clinic_board:read` | Passagens de um atendimento entre colunas |
+| `GET` | `/board-arrivals` | `clinic_board:read` | Consultas de hoje que ainda não deram entrada |
+| `POST` | `/board-sections` | `clinic_board:write` | Criar uma coluna |
+| `PATCH` | `/board-sections/{id}` | `clinic_board:write` | Alterar nome, cor ou posição |
+| `POST` | `/board-sections/reorder` | `clinic_board:write` | Reordenar as colunas |
+| `POST` | `/board-sections/{id}/deactivate` | `clinic_board:write` | Arquivar uma coluna |
+| `POST` | `/board-visits/check-in` | `clinic_board:write` | Registrar a chegada de um agendamento |
+| `POST` | `/board-visits/walk-in` | `clinic_board:write` | Registrar a chegada sem hora marcada |
+| `POST` | `/board-visits/{id}/move` | `clinic_board:write` | Mover para outra coluna ou reordenar |
+| `POST` | `/board-visits/{id}/close` | `clinic_board:write` | Encerrar o atendimento |
+
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  `clinic_board:read` e `clinic_board:write` são a área **Painel da clínica** do formulário da chave (**Ver** e **Ver e alterar**). A escrita exige a leitura na mesma chave. Só quem já tem acesso ao painel no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Esta área é nova, então nenhuma chave criada antes de 27/12/2026 a tem. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+Nenhuma rota desta área é marcada como saída (`x-outward`). Mover um atendimento para algumas colunas pode, porém, disparar a automação dessa coluna, como no aplicativo: confira o que a automação faz antes de mover atendimentos por uma integração.
+
+Quem fez a alteração fica registrado como a chave de API, sem pessoa: nas passagens de `GET /board-visits/{id}/moves`, `moved_by` vem `null`.
+
+## Ler o painel
+
+O painel inteiro é `GET /board-sections` mais `GET /board-visits?status=open`, ordenado por `position` dentro de cada coluna.
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/board-visits?status=open" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+```json
+{
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 88,
+      "appointment_id": "b1f0c2d4-0000-4000-8000-000000000000",
+      "patient": { "id": 123, "name": "Maria Silva" },
+      "professional": { "id": 10, "name": "Dra. Ana Souza" },
+      "section": { "id": 2, "name": "Espera", "color": "#7C6AF7" },
+      "status": "open",
+      "walk_in": false,
+      "position": 1.0,
+      "checked_in_at": "2026-12-27T09:02:00-03:00",
+      "closed_at": null
+    }
+  ]
+}
+```
+
+- `GET /board-sections` traz as colunas ativas, da primeira à última. Uma coluna arquivada some da lista, mas continua respondendo pelo `id`, com `active: false`.
+- `GET /board-visits` traz todos os atendimentos, do mais recente ao mais antigo. Filtros: `status` (`open` ou `closed`), `section_id`, `professional_id`, `patient_id`, `start_date` e `end_date` (`YYYY-MM-DD`, no fuso da clínica, pela chegada).
+- `GET /board-arrivals` traz as consultas de hoje, na ordem do horário marcado, que ainda não deram entrada. Canceladas e as que já têm atendimento aberto ou encerrado não aparecem.
+- O motivo do atendimento, as observações das passagens e os comentários não são devolvidos.
+
+## Registrar chegadas
+
+- `POST /board-visits/check-in` com `appointment_id` cria um atendimento aberto na coluna `section_id`. Sem ela, ou se ela não existe ou está arquivada, vai para a primeira coluna. Um agendamento cancelado ou que já tem atendimento aberto responde `400` em `appointment_id`. Um painel sem nenhuma coluna ativa responde `409` `no_active_section`.
+- `POST /board-visits/walk-in` com `patient_id` registra a chegada de um paciente sem hora marcada (`walk_in: true`), na primeira coluna, como no aplicativo: sem regra de paciente ativo nem de atendimento repetido. O `professional_id` é opcional e deve ser de um membro ativo da clínica.
+
+Envie `Idempotency-Key` nas duas. Sem ela, repetir um check-in que já deu certo responde `400` (o agendamento já tem atendimento), e repetir um walk-in cria um segundo atendimento aberto do mesmo paciente.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/board-visits/check-in" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 4c2e8b9a-1f0d-4a63-9e7b-2d5c6a8f1b30" \
+  -H "Content-Type: application/json" \
+  -d '{"appointment_id": "b1f0c2d4-0000-4000-8000-000000000000", "section_id": 1}'
+```
+
+## Mover e encerrar
+
+`POST /board-visits/{id}/move` com `section_id` move o atendimento para a coluna de destino, ou o reordena dentro da própria coluna com `after_visit_id` (o atendimento logo acima) e `before_visit_id` (o logo abaixo). Sem vizinhos, ele vai para o fim da coluna. Ids de atendimentos de outras colunas são ignorados. Reordenar na mesma coluna não registra passagem nem dispara automação. Uma coluna que não existe ou está arquivada responde `400` em `section_id`, e um atendimento encerrado não pode ser movido (`409` `visit_closed`).
+
+`POST /board-visits/{id}/close` encerra o atendimento. Pode ser repetido: um atendimento já encerrado responde `200` sem mudar.
+
+## Montar as colunas
+
+- `POST /board-sections` cria uma coluna (`name` obrigatório, até 80 caracteres; `color`, até 7 caracteres, padrão `#7C6AF7`; `order`). O nome é único na clínica, e as colunas arquivadas mantêm o nome: repetir um nome, mesmo o de uma coluna que não aparece na lista, responde `400` no campo `name`. Sem `order`, a coluna vai para o fim.
+- `PATCH /board-sections/{id}` altera só `name`, `color` e `order`. Uma coluna arquivada também pode ser alterada e continua arquivada: só o aplicativo a reativa.
+- `POST /board-sections/reorder` com `section_ids`: a posição de cada `id` na lista vira o `order` da coluna. Ids que não são da clínica são ignorados, mas ocupam uma posição. Responde as colunas ativas na nova ordem.
+- `POST /board-sections/{id}/deactivate` arquiva a coluna. Nada é apagado. Uma coluna com atendimentos em aberto responde `409` `section_in_use`.
+
+## O que não é devolvido
+
+- O motivo do atendimento, as observações das passagens entre colunas e os comentários dos atendimentos.
+- Dados clínicos: o painel mostra quem está sendo atendido e onde, não o prontuário.
+
+O paciente aparece só com `id` e `name`. As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

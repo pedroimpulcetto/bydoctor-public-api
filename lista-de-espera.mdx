@@ -1,6 +1,6 @@
 ---
 title: "Lista de espera"
-description: "Ler quem está esperando um horário, com telefone e preferências de dia e período. Somente leitura, com o escopo waitlist:read."
+description: "Ler quem está esperando um horário, com telefone e preferências, e pôr, alterar, reordenar, agendar e tirar pacientes da fila, com os escopos waitlist:read e waitlist:write."
 ---
 
 Quem quer uma consulta e ainda não tem horário, na ordem da fila de cada profissional. Combina com a [disponibilidade](/disponibilidade): quando abre um horário, a lista diz quem avisar.
@@ -8,11 +8,17 @@ Quem quer uma consulta e ainda não tem horário, na ordem da fila de cada profi
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/waitlist` | `waitlist:read` | Listar a lista de espera |
+| `GET` | `/waitlist-summary` | `waitlist:read` | Quantos esperam e quais horários cancelados servem à fila |
+| `POST` | `/waitlist` | `waitlist:write` | Põe um paciente na fila de um profissional |
+| `PATCH` | `/waitlist/{id}` | `waitlist:write` | Altera uma entrada que ainda espera |
+| `POST` | `/waitlist/{id}/move` | `waitlist:write` | Muda a posição na fila |
+| `POST` | `/waitlist/{id}/book` | `waitlist:write` | Dá a entrada por agendada |
+| `POST` | `/waitlist/{id}/remove` | `waitlist:write` | Tira o paciente da fila |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `waitlist:read` é a área **Lista de espera** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `waitlist:read` e `waitlist:write` são a área **Lista de espera** do formulário da chave (**Ver** e **Ver e alterar**). A escrita exige a leitura na mesma chave. Quem cria a chave precisa, no aplicativo, de ver a agenda de todos os profissionais, ver e criar agendamentos e ver pacientes. Uma chave existente nunca ganha escopo novo: crie uma chave nova. `/waitlist-summary` e as escritas são novos na versão 1.72.49; o resumo responde `403` `key_predates_operation` numa chave criada antes. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
 A lista devolve o telefone do paciente, porque serve para avisar quem está esperando.
@@ -35,6 +41,39 @@ Quem está esperando um horário agora, com telefone e as preferências de dia e
 | `patient_id` | Não | `id` do paciente. |
 | `professional_id` | Não | `id` do profissional. |
 | `urgent` | Não | `true`: só os urgentes. |
+
+## Resumo
+
+`GET /waitlist-summary` devolve `waiting_count`, `professionals` (quantos esperam por cada um) e `freed_slots`: os horários cancelados dos próximos 60 dias que estão livres e servem a alguém da fila, cada um com `start_at`, `duration_minutes`, o profissional e `entry_ids` (as entradas a que serve, na ordem da fila). Não traz nomes de pacientes: use `GET /waitlist`. O filtro `professional_id` é opcional.
+
+## Pôr e alterar uma entrada
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2c7e0b95-4a1d-49f8-9e36-b5d8a1f40c72" \
+  -d '{ "patient_id": 981, "professional_id": 12, "weekdays": ["monday", "wednesday"], "period": "morning" }' \
+  "https://api.bydoctor.com.br/api/public/v1/waitlist"
+```
+
+| Campo | Descrição |
+|---|---|
+| `patient_id`, `professional_id` | Obrigatórios, da clínica (`400` no campo se não forem). |
+| `appointment_type_id` | Tipo desejado; `null` ou ausente: qualquer. |
+| `weekdays` | Dias que servem (`monday` … `sunday`), sem repetir. Vazio: qualquer dia. |
+| `period` | `morning`, `afternoon` ou `any` (padrão). |
+| `valid_until` | Espera até este dia (hoje ou depois). `null`: sem prazo. |
+| `urgent` | `true` põe a entrada atrás das urgentes que já estão na frente; senão vai para o fim. |
+
+A resposta traz a entrada com `status` (`waiting`, `booked`, `removed` ou `expired`). Se o paciente já espera por este profissional, responde `409` `already_waiting`. `PATCH /waitlist/{id}` envia só o que muda (`weekdays` e `appointment_type_id` substituem o valor; `valid_until: null` tira o prazo) e responde `409` `not_waiting` se a entrada já foi agendada, removida ou expirou.
+
+## Reordenar, agendar e remover
+
+- `POST /waitlist/{id}/move`: `before_id` (logo antes) **ou** `after_id` (logo depois) de outra entrada que espera pelo mesmo profissional. Fora da fila desse profissional, `409` `not_waiting`.
+- `POST /waitlist/{id}/book`: recebe `appointment_id`, um agendamento não cancelado deste paciente com este profissional (senão `400` em `appointment_id`). **Não cria o agendamento**: crie-o antes com [`POST /appointments`](/agendamentos#criar-um-agendamento).
+- `POST /waitlist/{id}/remove`: recebe `reason` (`gave_up`, `no_answer` ou `other`). A entrada sai da lista e a linha fica guardada.
+- `book` e `remove` respondem `409` `not_waiting` numa entrada já fechada.
 
 ## O que não é devolvido
 

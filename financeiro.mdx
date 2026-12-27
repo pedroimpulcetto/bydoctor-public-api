@@ -1,9 +1,11 @@
 ---
 title: "Financeiro"
-description: "Ler pagamentos, contas a pagar e a receber, resumo financeiro, fluxo de caixa, DRE, inadimplência e extrato. Somente leitura, com o escopo finance:read."
+description: "Ler e lançar pagamentos, contas a pagar e a receber, baixas, contas bancárias, centros de custo, plano de contas e fechamento de mês, e ler resumo, fluxo de caixa, DRE, inadimplência e extrato. Escopos finance:read, finance:write e finance:reopen_period."
 ---
 
-As rotas do financeiro respondem às perguntas que a clínica faz nas telas de Financeiro do aplicativo: quanto recebeu, o que vence, quem está devendo, como fica o caixa e se o mês deu lucro. Os números vêm das mesmas contas que o aplicativo faz, então batem com a tela correspondente.
+As rotas do financeiro respondem às perguntas que a clínica faz nas telas de Financeiro do aplicativo: quanto recebeu, o que vence, quem está devendo, como fica o caixa e se o mês deu lucro. Os números vêm das mesmas contas que o aplicativo faz, então batem com a tela correspondente. Com o escopo de escrita, a chave também lança contas, baixa parcelas, cadastra contas bancárias e fecha o mês.
+
+## Leitura
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
@@ -11,23 +13,56 @@ As rotas do financeiro respondem às perguntas que a clínica faz nas telas de F
 | `GET` | `/payments/{id}` | `finance:read` | Detalhe de um pagamento |
 | `GET` | `/payables` | `finance:read` | Lista as parcelas de contas a pagar |
 | `GET` | `/payables/{id}` | `finance:read` | Uma conta a pagar, com as parcelas |
+| `GET` | `/payables/summary` | `finance:read` | Os cartões da tela de contas a pagar |
+| `GET` | `/payables/aging` | `finance:read` | O que falta pagar, por faixa de atraso |
+| `GET` | `/payables/{id}/settlements` | `finance:read` | Baixas de uma conta a pagar |
 | `GET` | `/receivables` | `finance:read` | Lista as parcelas de contas a receber |
 | `GET` | `/receivables/{id}` | `finance:read` | Uma conta a receber, com as parcelas |
+| `GET` | `/receivables/summary` | `finance:read` | Os cartões da tela de contas a receber |
+| `GET` | `/receivables/aging` | `finance:read` | O que falta receber, por faixa de atraso |
+| `GET` | `/receivables/{id}/settlements` | `finance:read` | Baixas de uma conta a receber |
 | `GET` | `/finance-summary` | `finance:read` | Quanto entrou no período, como a Visão geral |
+| `GET` | `/finance-overview/by-professional` | `finance:read` | Receita por profissional, como a aba Por profissional |
 | `GET` | `/cash-flow` | `finance:read` | Fluxo de caixa, realizado e projetado |
 | `GET` | `/income-statement` | `finance:read` | DRE gerencial, mês a mês |
 | `GET` | `/delinquency` | `finance:read` | Inadimplência e maiores devedores |
 | `GET` | `/account-statement` | `finance:read` | Extrato de uma conta bancária ou do caixa |
+| `GET` | `/chart-of-accounts`, `/chart-of-accounts/{id}` | `finance:read` | Plano de contas |
+| `GET` | `/accounting-periods`, `/accounting-periods/{month}` | `finance:read` | Meses contábeis, abertos ou fechados |
 
-Nenhuma rota tem barra final. Não há escrita: pagamentos, contas e baixas são lançados no aplicativo. Não há eventos de [webhook](/webhooks) do financeiro.
+As contas bancárias, os centros de custo, as regras de cobrança de falta, as categorias, as maquininhas e as taxas de cartão são lidos com `clinic:read`, na área [Configurações da clínica](/configuracoes-da-clinica).
+
+## Escrita
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `POST` | `/payables`, `/receivables` | `finance:write` | Cria uma conta com uma parcela |
+| `PATCH` | `/payables/{id}`, `/receivables/{id}` | `finance:write` | Altera uma conta em aberto |
+| `POST` | `/payables/{id}/cancel`, `/receivables/{id}/cancel` | `finance:write` | Cancela uma conta em aberto |
+| `POST` | `/payables/{id}/installments`, `/receivables/{id}/installments` | `finance:write` | Refaz o parcelamento |
+| `POST` | `/payables/{id}/settle`, `/receivables/{id}/settle` | `finance:write` | Baixa uma parcela, no todo ou em parte |
+| `POST` | `/payables/{id}/mark-paid`, `/receivables/{id}/mark-paid` | `finance:write` | Quita todas as parcelas em aberto |
+| `POST` | `/payables/{id}/settlements/{settlement_id}/void`, `/receivables/{id}/settlements/{settlement_id}/void` | `finance:write` | Estorna uma baixa |
+| `POST` | `/bank-accounts` | `finance:write` | Cria uma conta bancária |
+| `PATCH` | `/bank-accounts/{id}` | `finance:write` | Altera ou desativa uma conta bancária |
+| `POST`, `PATCH` | `/cost-centers`, `/cost-centers/{id}` | `finance:write` | Cria e altera centros de custo |
+| `POST`, `PATCH` | `/chart-of-accounts`, `/chart-of-accounts/{id}` | `finance:write` | Cria uma conta filha e renomeia ou desativa |
+| `POST`, `PATCH` | `/no-show-policies`, `/no-show-policies/{id}` | `finance:write` | Cria e altera regras de cobrança de falta |
+| `POST` | `/accounting-periods/{month}/close` | `finance:write` | Fecha um mês contábil |
+| `POST` | `/accounting-periods/{month}/reopen` | `finance:reopen_period` | Reabre um mês fechado. Sai da clínica: marcada como `x-outward` |
+| `PATCH` | `/payments/{id}`, `/payments/{id}/fee-details` | `bills:write` | Cancela ou corrige um pagamento (veja [Corrigir um pagamento](#corrigir-um-pagamento)) |
+| `POST`, `PATCH` | `/card-machines`, `/card-machines/{id}` | `catalog:write` | Cadastra e altera maquininhas |
+| `POST`, `PATCH`, `DELETE` | `/card-fees`, `/card-fees/{id}` | `catalog:write` | Cadastra, altera e remove taxas de cartão |
+
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) do financeiro. Os campos de cada requisição e resposta estão na **Referência da API**.
 
 <Note>
-  `finance:read` é a área **Financeiro** do formulário da chave. Só quem já vê o financeiro no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `finance:read` é a área **Financeiro** do formulário da chave, em **Ver**; `finance:write` é **Ver e alterar**, e `finance:reopen_period` é a caixa à parte **Reabrir um mês contábil fechado**. Uma escrita também exige o escopo de leitura da área na mesma chave, e quem cria a chave precisa das permissões do aplicativo por trás de cada escopo. Uma chave nunca é editada: as escritas e as leituras novas só existem numa chave criada depois do lançamento. Numa chave antiga, uma leitura nova responde `403` com `code: key_predates_operation`, e o MCP nem lista a ferramenta. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
 ## Regras comuns
 
-- **Dinheiro é texto** com duas casas decimais e ponto: `"150.00"`, `"-80.00"`. Não converta para número de ponto flutuante antes de somar.
+- **Dinheiro é texto** com duas casas decimais e ponto: `"150.00"`, `"-80.00"`. Não converta para número de ponto flutuante antes de somar. Nas escritas, envie o valor também como texto (`"amount": "1200.00"`), como o schema de cada rota declara.
 - **Datas** são `YYYY-MM-DD`, no fuso horário da clínica. `date_from` e `date_to` são inclusivos, e `date_to` antes de `date_from` responde `400`.
 - **Listas** (`/payments`, `/payables`, `/receivables`) têm o mesmo formato paginado das outras (`next`, `previous`, `results`), com `cursor` e `page_size` (padrão 50, máximo 100). `date_from` e `date_to` são opcionais nelas.
 - **Relatórios** (`/finance-summary`, `/cash-flow`, `/income-statement`, `/delinquency`, `/account-statement`) devolvem um objeto só e exigem `date_from` e `date_to`.
@@ -473,9 +508,91 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 
 Um `account` que não é `cash` nem um número responde `400`. O `id` de uma conta que não é da clínica responde `404` com `{"detail": "No bank account with this id in your clinic."}`.
 
+## Regras de escrita
+
+Valem para todas as escritas desta página.
+
+- **Mês fechado.** Um lançamento com data num mês contábil fechado responde `409` com `code: period_closed`, e nada muda. A exceção é cancelar um pagamento: o estorno entra no mês aberto e a resposta é `200`. Reabrir o mês exige o escopo à parte `finance:reopen_period`.
+- **Valores.** `amount` de uma conta e de uma parcela, e `gross_amount` de uma baixa, devem ser maiores que zero. A baixa não passa do que falta na parcela: acima disso, `400`. O valor líquido é `gross_amount` menos `discount_amount` mais `interest_amount` e `fine_amount`, e a API calcula. Só o saldo inicial de uma conta bancária pode ser negativo.
+- **Conta que não está em aberto.** Alterar, cancelar, parcelar de novo ou baixar uma conta paga, parcialmente paga ou cancelada responde `409` com `code: entry_not_open` (cancelar uma conta com baixas não estornadas responde `entry_not_cancellable`). Contas geradas por pacote ou por estoque só aceitam mudanças que não alterem a contabilização, e quitar ou cancelar uma delas responde `400`.
+- **Nada é apagado.** Cancelar e estornar mantêm o registro e lançam o estorno no livro-caixa. Contas bancárias, centros de custo e regras de cobrança de falta se desativam com `is_active: false`.
+- **Centro de custo.** Um centro não pode ficar embaixo dele mesmo nem de um sub-centro seu: `400` em `parent_id`. Cada pessoa tem no máximo um centro: `400` em `professional_id`, ou `409` com `code: cost_center_professional_conflict` quando duas chamadas disputam a mesma pessoa.
+- **Dinheiro no caixa.** Uma baixa em `cash` entra no caixa aberto da clínica, se houver um. Uma chave nunca abre nem fecha o caixa.
+
+### Idempotency-Key
+
+O cabeçalho `Idempotency-Key` (até 255 caracteres, um UUID serve) funciona como em [Agendamentos](/agendamentos#idempotency-key): repetir a mesma requisição com a mesma chave em até **24 horas** devolve a resposta já gravada, com o cabeçalho `Idempotent-Replayed: true`, sem lançar de novo. A mesma chave com um corpo diferente, ou em outra rota, responde `422`. Enquanto a primeira requisição ainda roda, repetir a chave responde `409` com `code: idempotency_in_progress`: espere alguns segundos. A chave é privada à sua chave de API.
+
+Ele é **obrigatório** (sem ele, `400`) em `POST /payables`, `POST /receivables`, `settle` e `mark-paid` das duas contas, `POST /bank-accounts` e `POST /accounting-periods/{month}/reopen`. É opcional em `POST /chart-of-accounts`, `/cost-centers`, `/no-show-policies`, `/card-machines` e `/card-fees`. Cada rota da referência marca se ele é obrigatório. As rotas de estorno, cancelamento e fechamento de mês não declaram o cabeçalho; repeti-las depois de um timeout responde o `409` da regra (por exemplo `settlement_already_voided` ou `period_already_closed`).
+
+<Warning>
+  Ao baixar ou quitar uma conta, gere uma `Idempotency-Key` nova para cada baixa e guarde-a. Sem repetir a mesma chave, duas chamadas iguais são duas baixas.
+</Warning>
+
+## Criar uma conta
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1d0c52-8a47-4f0e-b3a1-5e2c9d7a1b10" \
+  -d '{
+    "description": "Manutenção do ar-condicionado",
+    "category": "5.2.1",
+    "amount": "1200.00",
+    "due_date": "2026-12-18",
+    "supplier_name": "Fornecedor Exemplo"
+  }' \
+  "https://api.bydoctor.com.br/api/public/v1/payables"
+```
+
+`category` é o código da conta do plano de contas, o de `GET /finance-categories`: despesa numa conta a pagar, receita numa a receber. `competence_date`, `bank_account_id` e `cost_center_id` são opcionais. A conta nasce em aberto, com uma parcela, e a competência é lançada no livro-caixa. `/receivables` aceita `patient_id` e `payer_name` no lugar de `supplier_name`. Para dividir em parcelas, use `POST /payables/{id}/installments` com `items` (parcelas explícitas, cuja soma é o valor da conta) ou com `count` e `first_due_date` (parcelas iguais; o centavo que sobra vai na última), nunca os dois.
+
+## Baixar uma parcela
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2b8f6a90-3c11-4d52-8e7a-9f0a4c1d6e22" \
+  -d '{
+    "installment_number": 2,
+    "gross_amount": "400.00",
+    "method": "pix",
+    "bank_account_id": 3,
+    "paid_at": "2026-12-18"
+  }' \
+  "https://api.bydoctor.com.br/api/public/v1/payables/214/settle"
+```
+
+`method` é `pix`, `credit_card`, `debit_card`, `cash`, `bank_transfer` ou `other`. `cash` não aceita `bank_account_id`; as outras formas exigem. `mark-paid` baixa todas as parcelas em aberto de uma vez, sem desconto, juros ou multa, com `method`, `paid_at` e `bank_account_id`. `GET .../settlements` lista as baixas, as estornadas inclusive (`voided_at` preenchido), e `POST .../settlements/{settlement_id}/void` estorna uma: a conta volta a ficar em aberto. Uma baixa criada por um pagamento de comanda não se estorna aqui (`settlement_from_payment`): corrija o pagamento.
+
+## Corrigir um pagamento
+
+`PATCH /payments/{id}` exige `bills:write` (área **Comandas e pacotes**), não `finance:write`. Ele cancela o pagamento (`status: cancelled`: a comanda volta a dever o valor e a comissão é estornada), troca a conta bancária (`bank_account_id`) ou muda a `observation`. Um pagamento cancelado não volta. Trocar a conta de um pagamento de mês fechado responde `409` com `code: period_closed`. `PATCH /payments/{id}/fee-details` corrige `card_brand`, `installments` e `card_machine_id` e refaz a taxa e o líquido pela tabela de taxas da clínica. Nenhuma das duas leva `Idempotency-Key`: repetir a mesma correção não repete o efeito. Para registrar um pagamento novo, veja [Comandas e pacotes](/comandas-e-pacotes).
+
+## Fechar e reabrir um mês
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  "https://api.bydoctor.com.br/api/public/v1/accounting-periods/2026-11/close"
+```
+
+O mês é `YYYY-MM`, e a chamada não leva corpo. Fechar confere o saldo dos lançamentos e o caixa do mês, grava os saldos de cada conta e passa a recusar lançamentos com data nele. Um mês já fechado responde `409` com `code: period_already_closed`. Se alguma conferência falha, a resposta é `409` com `code: period_checks_failed` e `failing_checks`, e nada é gravado. Qualquer mês pode ser fechado, também um futuro. `GET /accounting-periods?year=` lista os doze meses do ano; um mês que nunca foi fechado aparece como `open`.
+
+`POST /accounting-periods/{month}/reopen` exige `finance:reopen_period`, `Idempotency-Key` obrigatório e responde `409` com `code: period_not_closed` se o mês não está fechado. É uma escrita marcada como `x-outward`: um cliente MCP pede confirmação antes de chamá-la.
+
+## Cadastros do financeiro
+
+- **Contas bancárias** (`POST /bank-accounts`): `label` e `bank_name` são obrigatórios. `opening_balance` (texto, pode ser negativo) e `opening_balance_date` lançam o saldo inicial no livro-caixa; depois de criada, a conta não aceita mudar o saldo inicial (`400`). `PATCH` com `is_active: false` desativa sem apagar.
+- **Plano de contas** (`POST /chart-of-accounts`): cria a próxima conta filha de `parent_id`, com o código seguinte livre e o tipo do pai. Só categorias de despesa e receita aceitam filhas. `PATCH` renomeia ou ativa e desativa; `code`, `type` e `parent_id` não mudam.
+- **Centros de custo** e **regras de cobrança de falta**: `POST` cria e `PATCH` altera. Criar uma regra de falta não cobra ninguém: ela vale para as próximas faltas. Há uma regra geral e no máximo uma por tipo de atendimento. `fixed_amount` exige `amount`, e `percentage` exige `percent` de 1 a 100.
+- **Maquininhas e taxas de cartão** (`catalog:write`): uma maquininha nunca é apagada, só desativada (`is_active: false`). Uma taxa não pode ter faixas de parcelas que se cruzam com outra ativa da mesma maquininha, forma de pagamento e bandeira. Só `DELETE /card-fees/{id}` remove, e a taxa removida deixa de precificar pagamentos novos; os pagamentos antigos guardam a que pagaram. `GET /card-fees/resolve` mostra qual taxa valeria para um pagamento, sem gravar nada.
+
 ## O que a API não devolve
 
-- **Observações e anotações** digitadas pela equipe em pagamentos, contas e baixas.
+- **Observações e anotações** digitadas pela equipe em pagamentos, contas e baixas. A `observation` que você envia ao corrigir um pagamento também nunca volta.
 - **O motivo de uma sangria ou suprimento**: a linha traz `Sangria do caixa` ou `Suprimento do caixa`.
 - **Dados do paciente** além de `id` e `name`.
 - **Conteúdo clínico** de qualquer tipo. Ele não existe na API.
@@ -484,4 +601,4 @@ Os campos de texto que a API devolve são os que identificam o registro: a descr
 
 ## Pelo assistente de IA
 
-No [MCP](/assistentes-de-ia), cada rota é uma ferramenta com o nome do `operationId`: `payments_list`, `payments_retrieve`, `payables_list`, `payables_retrieve`, `receivables_list`, `receivables_retrieve`, `finance_summary_retrieve`, `cash_flow_retrieve`, `income_statement_retrieve`, `delinquency_retrieve` e `account_statement_retrieve`. Elas só aparecem para uma chave com a área Financeiro.
+No [MCP](/assistentes-de-ia), cada rota é uma ferramenta com o nome do `operationId`, por exemplo `payments_list`, `payables_list`, `payables_create`, `finance_summary_retrieve` e `income_statement_retrieve`. As leituras só aparecem para uma chave com a área Financeiro em **Ver**, e as escritas, para uma chave com **Ver e alterar**. A reabertura de um mês é marcada como `x-outward`, e o assistente pede confirmação antes de chamá-la.

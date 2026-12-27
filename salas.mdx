@@ -1,16 +1,21 @@
 ---
 title: "Salas"
-description: "Listar as salas da clínica para obter o room_id usado na criação de agendamentos."
+description: "Listar, criar e alterar as salas da clínica, as alocações de sala por profissional e consultar as salas livres para um horário."
 ---
 
 A lista traz as salas ativas da clínica: são os `id` aceitos como `room_id` em [`POST /appointments`](/agendamentos#criar-um-agendamento) e `PATCH /appointments/{id}`. Ela vem vazia quando a clínica não usa salas.
 
-| Método | Rota | Descrição |
-|---|---|---|
-| `GET` | `/rooms` | Lista as salas ativas |
-| `GET` | `/rooms/{id}` | Detalhe de uma sala |
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/rooms` | `appointments:read` | Lista as salas ativas |
+| `GET` | `/rooms/{id}` | `appointments:read` | Detalhe de uma sala ativa |
+| `POST` | `/rooms` | `schedule_setup:write` | Cria uma sala |
+| `PATCH` | `/rooms/{id}` | `schedule_setup:write` | Altera, desativa ou reativa uma sala |
+| `GET` | `/room-allocations`, `/room-allocations/{id}` | `clinic:read` | Alocações de sala |
+| `POST` `PATCH` `DELETE` | `/room-allocations` e `/room-allocations/{id}` | `schedule_setup:write` | Cria, altera e remove alocações |
+| `GET` | `/room-options` | `clinic:read` | Salas livres para um profissional e um horário |
 
-As duas rotas exigem o escopo `appointments:read`, que toda chave já tem. Não há escrita: salas são cadastradas no aplicativo.
+As escritas pertencem à caixa **Alterar salas e horários de atendimento** da área **Configurações da clínica** e exigem `clinic:read` na mesma chave. Uma chave existente não ganha esse escopo: crie uma chave nova. `room-allocations` e `room-options` são novas na versão 1.72.49, então numa chave criada antes respondem `403` `key_predates_operation`. Não há `DELETE` em `/rooms`: uma sala sai de uso sendo desativada.
 
 ## Listar salas
 
@@ -38,6 +43,29 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 ```
 
 Um `id` inexistente, inativo ou de outra clínica responde `404 Not Found` com `{"detail": "No room with this id in your clinic."}`.
+
+## Criar e alterar salas
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3b8e5d10-7c2a-4f96-a1d4-52e0c6b9f7a3" \
+  -d '{ "name": "Sala 3", "type": "procedure" }' \
+  "https://api.bydoctor.com.br/api/public/v1/rooms"
+```
+
+`name` é obrigatório e único na clínica, sem diferenciar maiúsculas (`A room with this name already exists.`). `type` é `consultation` (padrão), `procedure` ou `exam`. `active` é opcional (padrão `true`). A resposta (`201`) e a do `PATCH` trazem `id`, `name`, `type` e `active`. `{"active": false}` desativa a sala: ela sai de `GET /rooms`, continua respondendo ao `PATCH` e pode ser reativada. Nada é apagado.
+
+## Alocações de sala
+
+Uma alocação diz que um profissional usa uma sala num dia da semana, toda semana, de `start_time` a `end_time`. `POST /room-allocations` recebe `professional_id` (membro ativo), `room_id` (sala ativa), `weekday` (0 = segunda … 6 = domingo), `start_time`, `end_time` (`HH:MM`, fim depois do início) e `active`. A grade é exclusiva só do lado da sala: duas alocações da mesma sala não se sobrepõem (`This room is already allocated at a time that overlaps this period.`; horários que só se encostam são aceitos), mas um profissional pode ter várias salas no mesmo horário. `DELETE` responde `204` sem apagar nada do banco; repetir responde `404`. Filtros da lista: `room_id`, `professional_id`, `weekday` e `active`.
+
+Em `/room-options`, `is_default` marca a sala da única alocação ativa que cobre o profissional naquele dia da semana e hora.
+
+## Salas livres para um horário
+
+`GET /room-options` devolve o que o seletor de sala da agenda mostra: `professional_id`, `date` e `time` (horário local da clínica) obrigatórios, `duration_minutes` (5 a 480; omitido, 30), `modality` (`in_person` ou `telehealth`; teleconsulta nunca usa sala) e `exclude_appointment_id` (ao remarcar). A resposta traz `required` (a clínica exige sala) e `rooms`, em ordem de nome, cada uma com `id`, `name`, `type`, `is_default` e `occupied_by` (só nomes de profissionais, nunca de pacientes). É uma consulta, sem reserva: outra pessoa pode ocupar a sala antes de você criar o agendamento.
 
 ## Quando enviar `room_id`
 

@@ -58,7 +58,7 @@ Um horário só é listado se `POST /appointments` o aceitaria agora, sem `allow
 - não se sobrepõe a nenhum [bloqueio de agenda](/bloqueios-de-agenda) ativo (um horário que termina quando o bloqueio começa é aceito);
 - não se sobrepõe a outro agendamento não cancelado do profissional na clínica.
 
-Além disso, a lista só traz horários que começam no futuro. Esse filtro é só da disponibilidade: a criação aceita `start_at` até 1 ano no passado.
+Além disso, a lista só traz horários que começam no futuro. Esse filtro é só da disponibilidade: a criação aceita `start_at` de 365 dias atrás a 730 dias à frente.
 
 Os horários partem do início de cada faixa de atendimento e avançam de `duration_minutes` em `duration_minutes`. Numa faixa de 08:00 a 12:00 com duração de 30 minutos, os candidatos são 08:00, 08:30, 09:00 e assim por diante, até 11:30. Um horário ocupado sai da lista; os outros não mudam de posição.
 
@@ -70,7 +70,7 @@ Isso não quer dizer que a agenda está fechada. Para esse profissional, `POST /
 
 ## Salas não entram na conta
 
-A disponibilidade não considera salas. Se a clínica exige sala em atendimentos presenciais e a grade do profissional não tem uma sala padrão para o horário, a criação responde `409` com `code: "room_required"`, mesmo para um horário listado aqui. Envie `room_id` com um `id` de [`GET /rooms`](/salas).
+A disponibilidade não considera salas. Se a clínica exige sala em atendimentos presenciais e a grade do profissional não tem uma sala padrão para o horário, a criação responde `409` com `code: "room_required"`, mesmo para um horário listado aqui. Envie `room_id` com um `id` de [`GET /rooms`](/salas). Para saber quais salas estão livres no horário, use [`GET /room-options`](/salas#salas-livres-para-um-horário).
 
 ## O horário pode ser ocupado antes de você criar
 

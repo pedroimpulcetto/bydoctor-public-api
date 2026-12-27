@@ -1,6 +1,6 @@
 ---
 title: "Horários de atendimento"
-description: "Consultar, dia a dia, as faixas de horário em que um profissional atende, já resolvidas para cada data."
+description: "Consultar, dia a dia, as faixas de horário em que um profissional atende, e cadastrar os turnos (semanais ou de uma data) que as formam."
 ---
 
 `GET /working-hours` devolve as faixas de horário em que um profissional atende em cada dia de uma janela. A resposta vem resolvida por data: a grade semanal e as datas extras cadastradas no aplicativo já estão aplicadas a cada dia.
@@ -8,8 +8,12 @@ description: "Consultar, dia a dia, as faixas de horário em que um profissional
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/working-hours` | `appointments:read` | Faixas de atendimento de um profissional, dia a dia |
+| `GET` | `/working-hour-shifts`, `/working-hour-shifts/{id}` | `clinic:read` | Lista e consulta os turnos cadastrados |
+| `POST` | `/working-hour-shifts` | `schedule_setup:write` | Cria um turno |
+| `PATCH` | `/working-hour-shifts/{id}` | `schedule_setup:write` | Altera um turno |
+| `DELETE` | `/working-hour-shifts/{id}` | `schedule_setup:write` | Remove um turno |
 
-A rota não tem barra final e não é paginada: a resposta é um único objeto.
+Nenhuma rota tem barra final. `GET /working-hours` não é paginada: a resposta é um único objeto. A lista de turnos usa a paginação por cursor das outras listas.
 
 <Note>
   Horário de atendimento não é horário livre. Esta rota não desconta bloqueios de agenda nem agendamentos já marcados. Para saber onde cabe um agendamento, use [`GET /availability`](/disponibilidade).
@@ -101,3 +105,40 @@ Um parâmetro inválido responde `400 Bad Request` com o erro por parâmetro: `{
 | `401 Unauthorized` | Chave ausente, revogada ou expirada. |
 | `403 Forbidden` | Chave sem o escopo `appointments:read`. |
 | `429 Too Many Requests` | Limite de requisições excedido. Veja [Autenticação](/autenticacao#limites-de-uso-rate-limits). |
+
+## Turnos
+
+`/working-hours` mostra o resultado. Os **turnos** (`/working-hour-shifts`) são o que o forma: a grade semanal de cada profissional e as datas extras.
+
+- A lista usa `clinic:read` e é nova nesta versão: uma chave criada antes de 27/12/2026 responde `403` com `key_predates_operation`. Filtros: `professional_id`, `kind` (`weekly` ou `extra`; extra é de hoje em diante) e `channel`. Traz toda a clínica, turnos ativos ou não; os removidos não aparecem.
+- As escritas exigem o escopo `schedule_setup:write` (caixa **Alterar salas e horários de atendimento**, na área **Configurações da clínica**), com `clinic:read` na mesma chave. Uma chave existente não o ganha: crie uma chave nova.
+- `channel` separa duas grades que nunca se comparam: `internal` (os horários que a agenda aceita) e `online` (os que o paciente pode reservar pela internet).
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9c1f2b7e-6a40-4d83-b5e1-0f7a2c9d3e48" \
+  -d '{
+    "professional_id": 12,
+    "channel": "internal",
+    "weekday": 0,
+    "start_time": "08:00",
+    "end_time": "12:00"
+  }' \
+  "https://api.bydoctor.com.br/api/public/v1/working-hour-shifts"
+```
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `professional_id` | `integer` | sim | `id` de um membro ativo da clínica. |
+| `channel` | `string` | sim | `internal` ou `online`. |
+| `weekday` | `integer` | um dos dois | 0 = segunda-feira … 6 = domingo. Turno semanal. |
+| `date` | `date` | um dos dois | Dia de um turno extra, `YYYY-MM-DD`, entre 1900 e 2200 e não anterior a hoje. |
+| `start_time`, `end_time` | `time` | sim | `HH:MM`; o fim vem depois do início (`00:00` não vale como meia-noite). |
+| `appointment_type_id` | `integer` ou `null` | não | Turno só de um tipo de atendimento. `null` ou ausente: a grade de todos os tipos. Um tipo com turnos semanais próprios usa só eles, no lugar da grade padrão. |
+| `active` | `boolean` | não | Padrão `true`. |
+
+Envie `weekday` ou `date`, nunca os dois (`Send either weekday or date: exactly one of them.`). A API recusa ainda: fim que não é depois do início (`The start time must be before the end time.`), data no passado (`The date cannot be in the past.`), tipo desativado (`This appointment type is deactivated.`) e sobreposição com outro turno ativo do mesmo profissional, grade, dia e tipo (`This shift overlaps another shift of the same professional, channel and appointment type.`). Turnos que só se encostam são aceitos. Todas as recusas são `400`.
+
+`PATCH` envia só o que muda, e o turno resultante é conferido pelas mesmas regras. `DELETE` responde `204` e não apaga nada do banco; repetir responde `404`.

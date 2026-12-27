@@ -1,16 +1,22 @@
 ---
 title: "Tipos de atendimento"
-description: "Listar os tipos de atendimento da clínica para obter o appointment_type_id obrigatório na criação de agendamentos, com a duração e o valor Particular de cada profissional."
+description: "Listar, criar e alterar os tipos de atendimento da clínica, quem atende cada um e os preços por profissional e convênio."
 ---
 
 A lista traz os tipos de atendimento ativos da clínica, como "Consulta" e "Retorno". Cada profissional atende um subconjunto deles: filtre por `professional_id` para obter exatamente os `id` aceitos como `appointment_type_id` para aquele profissional em [`POST /appointments`](/agendamentos#criar-um-agendamento). Com o filtro, cada tipo traz também a duração e o valor Particular daquele profissional.
 
-| Método | Rota | Descrição |
-|---|---|---|
-| `GET` | `/appointment-types` | Lista os tipos de atendimento ativos; `?professional_id=` só os que o profissional atende, com duração e valor |
-| `GET` | `/appointment-types/{id}` | Detalhe de um tipo de atendimento |
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/appointment-types` | `appointments:read` | Lista os tipos ativos; `?professional_id=` só os que o profissional atende, com duração e valor |
+| `GET` | `/appointment-types/{id}` | `appointments:read` | Detalhe de um tipo ativo |
+| `POST` `PATCH` | `/appointment-types`, `/appointment-types/{id}` | `catalog:write` | Cria e altera um tipo |
+| `PUT` | `/appointment-types/{id}/professionals` | `catalog:write` | Define quem atende o tipo |
+| `GET` | `/professional-appointment-types`, `/{id}` | `clinic:read` | Uma linha por par profissional e tipo, com duração e agendamento online |
+| `POST` `PATCH` `DELETE` | `/professional-appointment-types`, `/{id}` | `catalog:write` | Faz um profissional atender um tipo, altera ou remove |
+| `GET` | `/appointment-prices`, `/appointment-prices/{id}` | `clinic:read` | Preço por profissional, tipo e convênio |
+| `POST` `PATCH` `DELETE` | `/appointment-prices`, `/appointment-prices/{id}` | `catalog:write` | Cadastra, altera e remove um preço |
 
-As duas rotas exigem o escopo `appointments:read`, que toda chave já tem. Não há escrita: tipos de atendimento são cadastrados no aplicativo.
+As escritas pertencem à caixa **Alterar catálogo e preços** da área **Configurações da clínica** e exigem `clinic:read` na mesma chave. Uma chave existente não ganha esse escopo: crie uma chave nova. As leituras `professional-appointment-types` e `appointment-prices/{id}` são novas na versão 1.72.49 e respondem `403` `key_predates_operation` numa chave criada antes.
 
 ## Listar tipos de atendimento
 
@@ -86,6 +92,35 @@ A rota de detalhe não recebe `professional_id`: para a duração e o valor, use
 
 Um `id` inexistente, inativo ou de outra clínica responde `404 Not Found` com `{"detail": "No appointment type with this id in your clinic."}`.
 
+## Criar e alterar tipos
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6e2a9f41-1b7c-4d05-8a3e-c9f0d4b2a817" \
+  -d '{ "name": "Avaliação", "duration_minutes": 45, "professional_ids": [12, 15] }' \
+  "https://api.bydoctor.com.br/api/public/v1/appointment-types"
+```
+
+| Campo | Descrição |
+|---|---|
+| `name` | Obrigatório, até 50 caracteres, único na clínica sem diferenciar maiúsculas. |
+| `duration_minutes` | Duração padrão do tipo, de 5 a 480 em passos de 5. `null` volta à duração geral da clínica. |
+| `color` | `#RRGGBB`. `null` ou vazio remove. |
+| `is_active` | `false` desativa o tipo (nada é apagado); `true` o reativa. |
+| `professional_ids` | Só na criação. Sem o campo, todos os profissionais ativos que atendem pacientes passam a atender o tipo; `[]` cria o tipo sem ninguém. |
+
+A resposta traz `id`, `name`, `duration_minutes`, `color`, `is_active` e `is_protected`. Os tipos padrão (Consulta e Aplicação de injetável) são protegidos: não mudam de nome, não se desativam e não têm os profissionais definidos, mas aceitam mudar `duration_minutes` e `color`. Um tipo desativado sai das listas, continua editável pelo `id` no `PATCH` e `is_active: true` o traz de volta.
+
+`PUT /appointment-types/{id}/professionals` recebe a lista completa em `professionals` e **substitui** a atual: quem não está nela deixa de atender o tipo. Tipos padrão e tipos desativados recusam a chamada com `400`.
+
+## Quem atende e por quanto
+
+- `/professional-appointment-types` é a linha de um par profissional e tipo: `duration_minutes` do profissional (`null` vale a do tipo) e `online_booking`. Repetir um par responde `400` em `appointment_type_id`. Remover a linha não altera os agendamentos futuros; na Consulta, só zera a duração e o agendamento online, e todos continuam a atendê-la. `PATCH` muda só `duration_minutes` e `online_booking`.
+- `/appointment-prices` é o preço de um trio profissional, tipo e convênio (`price` como texto de até duas casas, de 0 a 9999999999.99). O profissional precisa aceitar o convênio, e repetir o trio responde `400` em `non_field_errors`. Sem linha para o trio, vale o valor padrão do profissional no convênio, em [`/health-plan-prices`](/convenios). `DELETE` responde `204`; repetir responde `404`.
+- As escritas não apagam nada do banco: a linha fica no histórico e o par ou trio pode ser criado de novo.
+
 ## Tipo e valor do agendamento
 
-O valor e a duração do agendamento vêm da tabela de preços e atendimentos da clínica para o profissional, o tipo e o pagador Particular, como no aplicativo; `end_at` reflete essa duração. O tipo é definido na criação e não muda pela API. O agendamento devolve o tipo no campo `appointment_type`.
+O valor e a duração do agendamento vêm da tabela de preços e atendimentos da clínica para o profissional, o tipo e o pagador Particular, como no aplicativo; `end_at` reflete essa duração. O tipo é definido na criação e não muda numa chave comum (a chave com [Gestão completa da agenda](/agendamentos#gestão-completa-da-agenda) o troca). O agendamento devolve o tipo no campo `appointment_type`.

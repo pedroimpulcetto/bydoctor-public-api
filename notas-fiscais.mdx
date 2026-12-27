@@ -1,20 +1,31 @@
 ---
 title: "Notas fiscais"
-description: "Ler as notas fiscais de serviço (NFS-e) da clínica e os totais do período. Somente leitura, com o escopo invoices:read."
+description: "Ler as notas fiscais de serviço (NFS-e) da clínica e os totais do período, ver o que uma emissão produziria, emitir, cancelar e enviar a nota ao paciente. Escopos invoices:read, invoices:emit e invoices:cancel."
 ---
 
-As notas fiscais de serviço (NFS-e) emitidas pelo ByDoctor, com valor, situação, tomador e a comanda de origem, e os totais do período por situação. Emitir e cancelar nota continua só no aplicativo.
+As notas fiscais de serviço (NFS-e) emitidas pelo ByDoctor, com valor, situação, tomador e a comanda de origem, e os totais do período por situação. Com os escopos de emissão, a chave também emite as notas de uma comanda fechada, cancela uma nota e envia o PDF ao paciente.
+
+<Warning>
+  Emitir é um ato fiscal real: a nota sai na prefeitura, consome um crédito de nota da clínica e só deixa de existir se for cancelada, e cancelar não devolve o crédito. Por isso `POST /invoices`, `POST /invoices/{id}/cancel` e `POST /invoices/{id}/send` são marcadas como `x-outward`, e um cliente MCP pede confirmação antes de chamá-las. Rode `GET /invoices/preview` antes de emitir.
+</Warning>
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/invoices` | `invoices:read` | Listar notas fiscais |
 | `GET` | `/invoices-summary` | `invoices:read` | Consultar totais de notas fiscais |
 | `GET` | `/invoices/{id}` | `invoices:read` | Consultar uma nota fiscal |
+| `GET` | `/invoices/{id}/download` | `invoices:read` | Gerar o link do PDF da nota |
+| `GET` | `/invoices/{id}/whatsapp-preview` | `invoices:read` | Ver a mensagem que o paciente receberia |
+| `GET` | `/nbs-codes` | `invoices:read` | Buscar códigos NBS |
+| `GET` | `/invoices/preview` | `invoices:emit` | Ver o que a emissão de uma comanda produziria, sem emitir |
+| `POST` | `/invoices` | `invoices:emit` | Emitir as notas de uma comanda. Sai da clínica |
+| `POST` | `/invoices/{id}/cancel` | `invoices:cancel` | Cancelar uma nota na prefeitura. Sai da clínica |
+| `POST` | `/invoices/{id}/send` | `notifications:send` e `invoices:read` | Enviar o PDF da nota ao paciente por WhatsApp. Sai da clínica |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `invoices:read` é a área **Notas fiscais** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `invoices:read` é a área **Notas fiscais** do formulário da chave, em **Ver**. Emitir e cancelar são caixas à parte (**Emitir notas fiscais** e **Cancelar notas fiscais**) e exigem `invoices:read` na mesma chave. Quem cria a chave precisa das permissões do aplicativo por trás de cada escopo: para cancelar, a permissão de gerir a clínica (`company:manage`) ou a de emitir nota. Uma chave nunca é editada: as escritas e as leituras novas (`/invoices/{id}/download`, `/invoices/{id}/whatsapp-preview`, `/nbs-codes`) só existem numa chave criada depois do lançamento, e numa chave antiga a leitura nova responde `403` com `code: key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
 Quanto a clínica emitiu em dezembro:
@@ -55,10 +66,52 @@ Quanto a clínica emitiu de nota no período: quantidade e valor das notas emiti
 
 Uma nota fiscal pelo `id`, em qualquer situação.
 
+## Emitir as notas de uma comanda
+
+Só uma comanda fechada gera notas. `GET /invoices/preview?bill_id=` mostra, sem emitir nada nem gastar crédito, as linhas e o que cada uma vira, as notas (uma por emissor) com valor, discriminação e profissional, se o paciente tem CPF e os responsáveis legais que podem ser o tomador (nome e parentesco, nunca o CPF).
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4d7e1b20-6a93-4c58-b0f4-3e8a2c9d5f71" \
+  -d '{ "bill_id": "0b7c6a52-3f7e-4c1d-9a55-2f1e8d7b6c40" }' \
+  "https://api.bydoctor.com.br/api/public/v1/invoices"
+```
+
+`bill_id` é o único campo obrigatório. Os opcionais são `description`, `nbs_code` (busque em `/nbs-codes`), `service_list_item`, `professional_id`, `legal_guardian_id` e `recipient` (outra pessoa como tomador, só em JSON; não combina com `legal_guardian_id`). Vazios, valem os do emissor.
+
+- A resposta é `201` com as notas criadas, já `pending`: a prefeitura responde depois. Acompanhe em `GET /invoices/{id}` até `authorized` ou `error`.
+- Se a fila de envio à prefeitura estiver fora do ar, a resposta é a mesma `201`. As notas ficam `pending` até uma varredura periódica reenviá-las, em até cerca de 45 minutos depois de criadas.
+- Uma recusa que depende da comanda, do paciente ou da clínica responde `409` com `code`, por exemplo `comanda_not_closed`, `comanda_cancelled`, `no_fiscal_items`, `invoice_already_exists`, `no_nota_fiscal_capacity`, `no_emitter_configured`, `emitter_certificate_expired` ou `tomador_cpf_missing`. Um valor enviado que não serve responde `400` no campo.
+
+## Cancelar uma nota
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: c2a9f8e3-1d46-4b07-9e5a-7f3b6d0a8c14" \
+  -d '{ "reason": "Valor emitido em duplicidade" }' \
+  "https://api.bydoctor.com.br/api/public/v1/invoices/512/cancel"
+```
+
+Só cancela uma nota `authorized`. `reason` é obrigatório, tem até 500 caracteres e vai à prefeitura como justificativa. A resposta é `200` com a nota já `cancelled`. Uma nota que não está autorizada responde `409` com `code: invoice_not_cancellable`. Uma recusa da prefeitura (prazo vencido, por exemplo) responde `409` com `code: tax_authority_refused`, com o `code` e a `message` da prefeitura em `provider`, e a nota continua autorizada. Com a prefeitura fora do ar, a resposta é `503` com `code: tax_authority_unavailable`, a nota fica como estava e a mesma chamada pode ser repetida (se o pedido chegou a ser aceito, a repetição pode ser recusada pela prefeitura).
+
+## Idempotency-Key
+
+`POST /invoices`, `POST /invoices/{id}/cancel` e `POST /invoices/{id}/send` exigem o cabeçalho `Idempotency-Key` (sem ele, `400`), que funciona como em [Agendamentos](/agendamentos#idempotency-key): até 255 caracteres, vale 24 horas, repetir a mesma chave devolve a mesma resposta (`Idempotent-Replayed: true`) sem emitir, cancelar ou enviar de novo, e a mesma chave com outro corpo ou em outra rota responde `422`. Guarde a chave: sem ela, uma repetição depois de um timeout é uma segunda emissão.
+
+## Enviar a nota ao paciente
+
+`GET /invoices/{id}/whatsapp-preview` mostra a mensagem que o paciente receberia (com o primeiro nome dele), o rodapé, o nome do anexo, se ele tem telefone e se o PDF já existe. `POST /invoices/{id}/send` coloca o envio na fila e responde sempre `202` com `{"status": "queued"}`, saia ou não a mensagem: sem PDF, com nota não autorizada ou paciente sem telefone, nada é enviado. Pede `notifications:send` e `invoices:read` juntos. Com a fila fora do ar, a resposta é `503` com `code: send_unavailable`, a resposta não fica guardada para a `Idempotency-Key`, e repetir é um novo envio que pode entregar a nota duas vezes; confirme antes de repetir.
+
+`GET /invoices/{id}/download` devolve um link do PDF que vale 5 minutos. O PDF traz o nome e o CPF do tomador: não registre nem repasse o link. Sem o PDF ainda, a resposta é `409` com `code: pdf_unavailable`; com o armazenamento fora do ar, `503` com `code: storage_unavailable`.
+
 ## O que não é devolvido
 
-- CPF, e-mail e endereço do tomador.
-- O texto da nota (discriminação), o código de verificação e os links do PDF e do XML, que abrem um documento com o CPF.
+- CPF, e-mail e endereço do tomador (só o link do PDF, que expira em 5 minutos, os contém).
+- O texto da nota (discriminação), o código de verificação e o link do XML. O PDF só sai pelo link temporário acima.
 - A mensagem de erro de uma nota recusada: ela está no aplicativo.
 
 O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

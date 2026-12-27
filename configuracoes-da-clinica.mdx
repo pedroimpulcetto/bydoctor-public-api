@@ -1,31 +1,46 @@
 ---
 title: "Configurações da clínica"
-description: "Ler preços, usuários, contas bancárias, taxas de cartão, regras de repasse e de falta, centros de custo e categorias. Somente leitura, com o escopo clinic:read."
+description: "Ler e alterar preços, serviços, usuários, contas bancárias, taxas de cartão, regras de repasse e de falta, a identidade e a página pública da clínica. Escopos clinic:read, catalog:write e settings:write."
 ---
 
-O que a clínica cadastrou nas configurações: preços por profissional e convênio, serviços, modelos de pacote, equipe, contas bancárias, taxas de cartão, regras de repasse e de cobrança de falta, centros de custo e categorias do financeiro.
+O que a clínica cadastrou nas configurações: preços por profissional e convênio, serviços, modelos de pacote, equipe, contas bancárias, taxas de cartão, regras de repasse e de cobrança de falta, centros de custo e categorias do financeiro. Com os escopos de escrita, a chave também cadastra serviços e preços e altera a identidade, as configurações e a página pública da clínica.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/appointment-prices` | `clinic:read` | Listar preços de atendimentos |
 | `GET` | `/bank-accounts` | `clinic:read` | Listar contas bancárias |
 | `GET` | `/card-fees` | `clinic:read` | Listar taxas de cartão |
+| `GET` | `/clinic` | `clinic:read` | Identidade da clínica |
+| `GET` | `/clinic-settings` | `clinic:read` | Configurações da clínica |
 | `GET` | `/commission-rules` | `clinic:read` | Listar regras de repasse |
 | `GET` | `/cost-centers` | `clinic:read` | Listar centros de custo |
 | `GET` | `/finance-categories` | `clinic:read` | Listar categorias do financeiro |
 | `GET` | `/health-plan-prices` | `clinic:read` | Listar valores padrão por convênio |
 | `GET` | `/no-show-policies` | `clinic:read` | Listar regras de cobrança de falta |
+| `GET` | `/online-booking-settings?professional_id=` | `clinic:read` | Reserva online de um profissional |
 | `GET` | `/package-templates` | `clinic:read` | Listar modelos de pacotes |
+| `GET` | `/professional-services`, `/professional-services/{id}` | `clinic:read` | Quem oferece cada serviço |
+| `GET` | `/service-health-plan-prices`, `/service-health-plan-prices/{id}` | `clinic:read` | Preços de serviço por convênio |
 | `GET` | `/service-prices` | `clinic:read` | Listar serviços e preços |
+| `GET` | `/services`, `/services/{id}` | `clinic:read` | Listar e consultar serviços |
 | `GET` | `/users` | `clinic:read` | Listar usuários da clínica |
+| `POST` `PATCH` | `/services`, `/services/{id}` | `catalog:write` | Criar e alterar serviços |
+| `PUT` | `/services/{id}/professionals` | `catalog:write` | Definir quem oferece o serviço e o preço |
+| `POST` `PATCH` `DELETE` | `/professional-services`, `/professional-services/{id}` | `catalog:write` | Quem oferece o serviço e o preço de cada um |
+| `POST` `PATCH` `DELETE` | `/service-health-plan-prices`, `/service-health-plan-prices/{id}` | `catalog:write` | Preço de um serviço por convênio |
+| `PATCH` | `/clinic` | `settings:write` | Alterar nome, endereço e fuso |
+| `PATCH` | `/clinic-settings` | `settings:write` | Alterar as configurações |
+| `GET` `PATCH` | `/clinic-public-profile` | `settings:write` | Ler, alterar e publicar a página pública |
+| `POST` | `/clinic-public-profile/preview-link` | `settings:write` | Gerar o link de pré-visualização |
+| `GET` | `/clinic-public-profile/slug-availability` | `settings:write` | Ver se o endereço da página está livre |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `clinic:read` é a área **Configurações da clínica** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `clinic:read` é a área **Configurações da clínica** do formulário da chave. As escritas são duas caixas à parte da mesma área: **Alterar catálogo e preços** (`catalog:write`) e **Alterar dados e configurações da clínica** (`settings:write`). As duas exigem `clinic:read` na mesma chave. Só quem já vê e altera essas áreas no aplicativo pode liberá-las, e uma chave existente nunca as ganha: crie uma chave nova. As leituras novas desta página (marcadas `x-since: "2"` no OpenAPI) respondem `403` `key_predates_operation` numa chave criada antes de 27/12/2026. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
-O preço de uma consulta vem de `/appointment-prices`. Sem uma linha para o tipo e o convênio, vale o valor padrão de `/health-plan-prices`.
+O preço de uma consulta vem de `/appointment-prices`. Sem uma linha para o tipo e o convênio, vale o valor padrão de `/health-plan-prices`. O preço de um serviço vem de `/service-prices`.
 
 Esta área mostra dados da própria clínica que um sistema externo raramente precisa, como o e-mail e o telefone da equipe e o número das contas bancárias. Libere-a só quando for usar.
 
@@ -153,9 +168,80 @@ Quem tem acesso à clínica: a equipe com e-mail, telefone, papel, registros em 
 | `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
 | `role` | Não | Papel na clínica. Valores: `admin`, `collaborator`, `professional`. |
 
+## Serviços e preços (`catalog:write`)
+
+`catalog:write` também libera as escritas de tipos de atendimento, convênios, preços de consulta e taxas de cartão; cada rota traz o escopo na **Referência da API**. Aqui estão as de serviços.
+
+Um serviço é uma configuração da clínica. Quem o oferece e o preço de cada um ficam em `/professional-services`, e `/service-prices` junta os dois para leitura.
+
+| Rota | O que faz |
+|---|---|
+| `POST /services` | Cria o serviço. Com `professionals` (`professional_id`, `default_price`, `show_on_public_profile`), já define quem o oferece. |
+| `PATCH /services/{id}` | Altera `name` e `is_active`. Nada é apagado: para desativar, envie `is_active: false`; `true` reativa. |
+| `PUT /services/{id}/professionals` | A lista enviada substitui a atual: quem não está nela deixa de oferecer o serviço. Quem entra precisa de `default_price`; quem continua mantém o valor se ele não vier. Serviço desativado recusa com `400`. |
+| `POST /professional-services` | Faz um profissional oferecer um serviço ativo, com `default_price`. O profissional precisa ser membro ativo que atende pacientes. Repetir o par recusa com `400` em `service_id`. |
+| `PATCH /professional-services/{id}` | Altera `default_price` e `show_on_public_profile`. O par não muda: remova e crie outra linha. |
+| `DELETE /professional-services/{id}` | Remove a linha (`204`). Nada é apagado e o par pode ser criado de novo. A segunda chamada responde `404`. |
+| `POST /service-health-plan-prices` | Cadastra o preço de um serviço para um profissional e um convênio. O profissional precisa oferecer o serviço e aceitar o convênio. Repetir o trio recusa com `400` em `non_field_errors`. |
+| `PATCH` e `DELETE /service-health-plan-prices/{id}` | Altera o preço ou o trio; remove a linha (`204`). |
+
+Preços e `show_on_public_profile` podem aparecer para os pacientes na [página pública](#página-pública-da-clínica) da clínica. `POST` aceita `Idempotency-Key` para repetir a chamada com segurança.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/professional-services" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 5b0c9f0e-3c1d-4a53-8f6a-0d2f6c1b7a10" \
+  -H "Content-Type: application/json" \
+  -d '{"professional_id": 10, "service_id": 4, "default_price": "150.00"}'
+```
+
+```json
+{
+  "id": 31,
+  "professional": { "id": 10, "name": "Dra. Ana Souza" },
+  "service": { "id": 4, "name": "Limpeza de pele" },
+  "default_price": "150.00",
+  "show_on_public_profile": false
+}
+```
+
+## Identidade e configurações (`settings:write`)
+
+`GET /clinic` devolve nome, endereço, fuso e o link do logotipo, que é assinado e expira em cerca de uma hora. `GET /clinic-settings` devolve os módulos (salas, injetáveis, TISS), a base do repasse, o alerta de validade do estoque, a marca dos documentos e a curva ABC. Uma clínica que nunca as configurou recebe os valores padrão. As duas leituras pedem `clinic:read`; as alterações pedem `settings:write`.
+
+- `PATCH /clinic` altera só os campos enviados de nome, endereço e `timezone`; `null` limpa um campo de endereço. **Mudar o `timezone` muda como todas as datas e horas da clínica são lidas e gravadas**, a partir da próxima requisição: confirme o fuso antes de enviar. O logotipo só se envia pelo aplicativo, e qualquer outro campo responde `400`.
+- `PATCH /clinic-settings` altera só os campos enviados: `rooms_enabled`, `injectables_enabled`, `tiss_enabled`, `commission_basis` (`GROSS` ou `NET`, vale daí em diante), `stock_expiry_alert_days`, `hide_print_branding`, `brand_primary_color`, `brand_accent_color`, `brand_font` (`outfit`, `inter`, `lora`, `montserrat`) e as faixas da curva ABC (`abc_share_a`, `abc_share_b`, `abc_window_months`).
+- Recusas: ligar `hide_print_branding` exige assinatura ativa (`409` `branding_requires_subscription`); desligar `tiss_enabled` ou `injectables_enabled` com o módulo em uso responde `409` (`tiss_in_use`, `injectables_pending`); a soma das classes A e B acima de 99 responde `400` em `abc_share_b`.
+- `appointment_reminder_enabled`, `record_sharing_default` e `no_profile_visibility_exclusions` só mudam pelo aplicativo: enviá-los responde `400` e nada é gravado.
+
+```bash
+curl -X PATCH "https://api.bydoctor.com.br/api/public/v1/clinic-settings" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -d '{"stock_expiry_alert_days": 60}'
+```
+
+### Página pública da clínica
+
+A página pública é a da clínica no site da ByDoctor (nome, endereço, telefone, logotipo e os profissionais publicados). **Ler a página também pede `settings:write`**: a primeira chamada a cria como rascunho, com um `slug` gerado do nome da clínica, como no aplicativo.
+
+| Rota | O que faz |
+|---|---|
+| `GET /clinic-public-profile` | Devolve `about`, `slug`, `published`, `public_url` e a lista `readiness` do que falta. |
+| `PATCH /clinic-public-profile` | Altera `about`, `slug` e `published`. `published: true` publica a página e responde `409` `page_not_ready` (com a lista `requirements`) enquanto faltar o `slug` ou a cidade e o estado da clínica. |
+| `GET /clinic-public-profile/slug-availability?slug=` | Responde só `available`. O próprio endereço da clínica conta como livre. |
+| `POST /clinic-public-profile/preview-link` | Gera um link temporário que abre a página ainda não publicada. |
+
+O `slug` não pode estar em uso por outra clínica (`400` no campo) e, depois da primeira publicação, não muda mais (`409` `slug_locked`). Quem tem o link de pré-visualização vê o rascunho: trate-o como uma credencial e não o registre nem o compartilhe.
+
+### Reserva online
+
+`GET /online-booking-settings?professional_id=` mostra o que o profissional configurou: se aceita reservas, os formatos, a duração do horário, a antecedência mínima, o limite de dias à frente, a expiração automática e os tipos oferecidos, com os mesmos preços que o paciente vê. Responde `404` enquanto o profissional não abriu essas configurações. Só leitura: cada profissional salva a reserva online dele no aplicativo.
+
 ## O que não é devolvido
 
 - Senhas, tokens, certificados e qualquer outra credencial.
+- O logotipo da clínica como arquivo: só o link assinado de `/clinic`.
 - CPF, RG e endereço dos usuários.
 - A descrição dos modelos de pacote, que é texto livre.
 
