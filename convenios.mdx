@@ -1,6 +1,6 @@
 ---
 title: "Convênios"
-description: "Listar os convênios ativos da clínica e os que cada profissional aceita. Rota informativa, somente leitura."
+description: "Listar, criar e alterar os convênios da clínica, quem aceita cada um e os valores por profissional."
 ---
 
 A lista traz os convênios ativos da clínica, incluindo o atendimento particular. Use-a para responder se a clínica ou um profissional atende um convênio.
@@ -8,12 +8,17 @@ A lista traz os convênios ativos da clínica, incluindo o atendimento particula
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/health-plans` | `appointments:read` | Lista os convênios ativos; `?professional_id=` só os que o profissional aceita |
-| `GET` | `/health-plans/{id}` | `appointments:read` | Detalhe de um convênio |
+| `GET` | `/health-plans/{id}` | `appointments:read` | Detalhe de um convênio ativo |
+| `POST` `PATCH` | `/health-plans`, `/health-plans/{id}` | `catalog:write` | Cria e altera um convênio |
+| `PUT` | `/health-plans/{id}/professionals` | `catalog:write` | Define quem aceita o convênio |
+| `GET` | `/professional-health-plans`, `/{id}` | `clinic:read` | Uma linha por par profissional e convênio, com valor e código de prestador |
+| `POST` `PATCH` `DELETE` | `/professional-health-plans`, `/{id}` | `catalog:write` | Faz um profissional aceitar um convênio, altera ou remove |
+| `GET` | `/health-plan-prices` | `clinic:read` | Valor padrão de cada profissional em cada convênio |
 
-Nenhuma rota tem barra final. Não há escrita: convênios são cadastrados no aplicativo.
+Nenhuma rota tem barra final. As escritas pertencem à caixa **Alterar catálogo e preços** da área **Configurações da clínica** e exigem `clinic:read` na mesma chave. Uma chave existente não ganha esse escopo: crie uma chave nova. `professional-health-plans` é novo na versão 1.72.49 e responde `403` `key_predates_operation` numa chave criada antes.
 
 <Note>
-  Esta rota é **informativa**. [`POST /appointments`](/agendamentos#criar-um-agendamento) não recebe convênio: todo agendamento criado pela API nasce como Particular. A clínica ajusta o convênio no aplicativo, se necessário.
+  A chave comum não escolhe convênio ao agendar. [`POST /appointments`](/agendamentos#criar-um-agendamento) não recebe convênio: todo agendamento nasce como Particular. Só a chave com [Gestão completa da agenda](/agendamentos#gestão-completa-da-agenda) envia `health_plan_id`.
 </Note>
 
 ## Listar convênios
@@ -60,6 +65,25 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 
 Um `id` inexistente, inativo ou de outra clínica responde `404 Not Found` com `{"detail": "No health plan with this id in your clinic."}`.
 
+## Criar e alterar convênios
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8d4b1a60-2f9e-4c73-b0a5-e17c3f6d9a24" \
+  -d '{ "name": "Convênio Exemplo", "professionals": [{ "professional_id": 12 }] }' \
+  "https://api.bydoctor.com.br/api/public/v1/health-plans"
+```
+
+`name` é obrigatório, até 150 caracteres e único na clínica sem diferenciar maiúsculas (`A health plan with this name already exists.`). `color` (até 20 caracteres), `is_active` e `professionals` (quem aceita desde a criação; veja o formato de cada item na **Referência da API**) são opcionais. A resposta traz `id`, `name`, `color`, `is_active` e `is_particular`. O Particular é protegido: não muda de nome, não se desativa e não tem quem o aceita definido, mas aceita mudar a cor. Um convênio desativado sai das listas, continua editável pelo `id` e `is_active: true` o traz de volta.
+
+`PUT /health-plans/{id}/professionals` **substitui** a lista de quem aceita o convênio; quem continua mantém valor e código de prestador. O Particular e os convênios desativados recusam a chamada com `400`.
+
+## Quem aceita e por quanto
+
+`/professional-health-plans` é a linha de um par profissional e convênio, com `value` (texto de duas casas, de 0 a 9999999999.99; `null` apaga), `show_on_public_profile` e `provider_code` (código TISS, até 14 caracteres). Repetir um par responde `400` em `health_plan_id`. O escopo `catalog:write` exige, de quem cria a chave, também as permissões de faturamento do aplicativo, e é isso que permite a uma chave definir `provider_code`. O par não muda no `PATCH`: remova e crie outra. Todos aceitam o Particular, então remover a linha dele não a apaga: ela volta ao padrão e continua listada. As demais remoções respondem `204` e repetir responde `404`. Nada é apagado do banco.
+
 ## O que a API não devolve
 
-O objeto traz só `id`, `name` e `is_particular`. Os preços por convênio estão em [Configurações da clínica](/configuracoes-da-clinica) (`/appointment-prices`, `/health-plan-prices` e `/service-prices`), com o escopo `clinic:read`. O valor Particular também vem em [`GET /appointment-types?professional_id=`](/tipos-de-atendimento).
+Na leitura, o objeto traz só `id`, `name` e `is_particular`. Os preços por convênio estão em [Configurações da clínica](/configuracoes-da-clinica) (`/appointment-prices`, `/health-plan-prices` e `/service-prices`), com o escopo `clinic:read`. O valor Particular também vem em [`GET /appointment-types?professional_id=`](/tipos-de-atendimento).

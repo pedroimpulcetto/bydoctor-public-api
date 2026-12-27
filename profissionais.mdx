@@ -10,7 +10,7 @@ A lista traz os membros ativos da clínica que atendem pacientes: são exatament
 | `GET` | `/professionals` | Lista os profissionais ativos que atendem pacientes |
 | `GET` | `/professionals/{id}` | Detalhe de um profissional |
 
-As duas rotas exigem o escopo `appointments:read`, que toda chave já tem. Não há escrita: profissionais são cadastrados no aplicativo.
+As duas rotas exigem o escopo `appointments:read`. Não há escrita: profissionais e usuários são cadastrados no aplicativo.
 
 ## Listar profissionais
 
@@ -47,6 +47,10 @@ curl -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
 
 Um `id` inexistente, inativo ou de outra clínica responde `404 Not Found` com `{"detail": "No professional with this id in your clinic."}`.
 
-## O que a API não devolve
+## Usuários da clínica
+
+`GET /users` (`clinic:read`, área **Configurações da clínica**) lista quem tem acesso à clínica, ativos ou não (`is_active`; filtros `is_active` e `role`), com e-mail, telefone, papel (`admin`, `professional` ou `collaborator`), `profile_name` (a Função criada pela clínica), registros em conselho e permissões. Para quem atende, o `id` é o mesmo de `/professionals`. Para escolher quem atende um agendamento, use `/professionals`, que traz só nome e especialidade. A API não cria nem altera usuários.
+
+## O que `/professionals` não devolve
 
 O objeto é o mesmo bloco `professional` que já vem em cada agendamento. Por minimização de dados (LGPD, art. 6º, III), a API não devolve e-mail, telefone, CPF, foto nem número de registro no conselho do profissional: nenhum deles é necessário para agendar.

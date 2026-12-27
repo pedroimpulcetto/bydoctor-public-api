@@ -1,23 +1,29 @@
 ---
 title: "Repasse"
-description: "Ler quanto a clínica deve de repasse a cada profissional e os repasses já fechados. Somente leitura, com o escopo commissions:read."
+description: "Ler quanto a clínica deve de repasse a cada profissional e os repasses fechados, e criar regras, fechar, ajustar, pagar e reabrir repasses. Escopos commissions:read, commissions:write e commissions:pay."
 ---
 
-Quanto cada profissional tem a receber pelo que atendeu. O resumo calcula o período na hora; os repasses fechados são os que a clínica já conferiu, pagos ou não.
+Quanto cada profissional tem a receber pelo que atendeu. O resumo calcula o período na hora; os repasses fechados são os que a clínica já conferiu, pagos ou não. Com os escopos de escrita, a chave cadastra regras, fecha o repasse de um profissional, lança ajustes e registra o pagamento.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
-| `GET` | `/commission-periods` | `commissions:read` | Listar repasses fechados |
-| `GET` | `/commission-periods/{id}` | `commissions:read` | Consultar um repasse fechado |
 | `GET` | `/commissions-summary` | `commissions:read` | Consultar repasse por profissional |
+| `GET` | `/commission-periods`, `/commission-periods/{id}` | `commissions:read` | Listar e consultar repasses fechados |
+| `GET` | `/commission-splits`, `/commission-splits/{id}` | `commissions:read` | Partes de repasse: cada recebimento dividido entre profissional e clínica |
+| `GET` | `/commission-adjustments`, `/commission-adjustments/{id}` | `commissions:read` | Ajustes lançados em repasses fechados |
+| `GET` | `/commission-rules/matrix` | `commissions:read` | Grade de regras de um profissional, já resolvida |
+| `GET` | `/commission-rules`, `/commission-rules/{id}` | `clinic:read` | Regras de repasse (área [Configurações da clínica](/configuracoes-da-clinica)) |
+| `POST`, `PATCH`, `DELETE` | `/commission-rules`, `/commission-rules/{id}` | `commissions:write` | Criar, alterar e remover regras |
+| `POST` | `/commission-periods` | `commissions:write` | Fechar o repasse de um profissional |
+| `POST`, `PATCH` | `/commission-adjustments`, `/commission-adjustments/{id}` | `commissions:write` | Lançar e alterar ajustes |
+| `POST` | `/commission-periods/{id}/pay` | `commissions:pay` | Pagar um repasse. Sai da clínica |
+| `POST` | `/commission-periods/{id}/reopen` | `commissions:pay` | Reabrir um repasse não pago. Sai da clínica |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `commissions:read` é a área **Repasse** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `commissions:read` é a área **Repasse** do formulário da chave, em **Ver**; `commissions:write` é **Ver e alterar**, e `commissions:pay` é a caixa à parte **Pagar e reabrir repasses**, marcada como `x-outward`. Cada escrita exige `commissions:read` na mesma chave, e quem cria a chave precisa das permissões de repasse no aplicativo. Uma chave nunca é editada: as escritas e as leituras novas (`/commission-splits`, `/commission-adjustments`, `/commission-rules/matrix`) só existem numa chave criada depois do lançamento, e numa chave antiga a leitura nova responde `403` com `code: key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 </Note>
-
-As regras (a porcentagem ou o valor de cada profissional) estão em `/commission-rules`, na área [Configurações da clínica](/configuracoes-da-clinica).
 
 O repasse de dezembro, por profissional:
 
@@ -56,6 +62,44 @@ Quanto a clínica deve de repasse a cada profissional? Para cada um, a base rece
 | `date_from` | Sim | Primeiro dia do período, `YYYY-MM-DD`, no fuso da clínica. |
 | `date_to` | Sim | Último dia do período (inclusive), `YYYY-MM-DD`, no fuso da clínica. |
 | `professional_id` | Não | Só este profissional (`id` de `/professionals`). |
+
+## Regras de escrita
+
+- **Nada é apagado.** Remover uma regra a tira da lista e de `GET /commission-rules/{id}`, mas os repasses já calculados não mudam. Reabrir um repasse desfaz o fechamento: os valores voltam para o que falta acertar e o lançamento de fechamento é estornado.
+- **Repasse pago não muda.** Alterar um ajuste, pagar ou reabrir um repasse já pago responde `409` com `code: commission_period_paid`.
+- **Mês fechado.** Fechar, ajustar, pagar ou reabrir com lançamento num mês contábil fechado responde `409` com `code: period_closed`.
+- **Valores.** Texto com duas casas decimais. Um ajuste usa valor negativo para desconto e positivo para acréscimo. Uma regra aceita percentual até 100, e uma regra igual a outra já existente é recusada com `400`.
+
+### Idempotency-Key
+
+O cabeçalho `Idempotency-Key` funciona como em [Agendamentos](/agendamentos#idempotency-key): até 255 caracteres, vale 24 horas, a repetição devolve a mesma resposta (`Idempotent-Replayed: true`) e uma chave com corpo diferente ou em outra rota responde `422`. É **obrigatório** (sem ele, `400`) em `POST /commission-adjustments`, `POST /commission-periods/{id}/pay` e `POST /commission-periods/{id}/reopen`, e opcional em `POST /commission-periods` e `POST /commission-rules`.
+
+## Fechar o repasse de um profissional
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -d '{ "professional_id": 12, "date_from": "2026-12-01", "date_to": "2026-12-31" }' \
+  "https://api.bydoctor.com.br/api/public/v1/commission-periods"
+```
+
+Junta o que falta acertar do profissional até `date_to`, com os `adjustments` enviados (no máximo 100), e lança o fechamento no financeiro. A resposta é o repasse, como na lista. Um profissional desconhecido, de outra clínica ou inativo responde `400` em `professional_id`, e datas invertidas, `400` em `date_to`. Um repasse que já cobre parte das datas responde `409` com `code: commission_period_overlap`, e nada a acertar, `409` com `code: nothing_to_settle`.
+
+`POST /commission-adjustments` (`period_id`, `amount`, `description`) lança um desconto ou acréscimo num repasse fechado e ainda não pago, e os totais e o lançamento contábil são refeitos. Um repasse inexistente ou já pago responde `400` em `period_id`.
+
+## Pagar um repasse
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5c1a7e08-9b24-4d63-a0f7-8e3d2b6c4a15" \
+  -d '{ "payment_method": "pix", "bank_account_id": 3, "paid_at": "2026-12-28T10:00:00-03:00" }' \
+  "https://api.bydoctor.com.br/api/public/v1/commission-periods/88/pay"
+```
+
+Registra o pagamento ao profissional: o valor sai do caixa ou da conta informada e é lançado no financeiro. A API não transfere dinheiro: ela registra o que a clínica já pagou. `payment_method` é `pix`, `credit_card`, `debit_card`, `cash`, `bank_transfer` ou `other`. `cash` exige `bank_account_id: null`, e qualquer outra forma exige uma conta da clínica (`400` em `payment_method` ou `bank_account_id`). Um pagamento do caixa entra no turno aberto hoje; sem turno aberto, fica fora de qualquer turno, e um turno deixado aberto de um dia anterior é fechado pela chamada, como no aplicativo. `POST .../reopen` não tem corpo, responde `204` e, depois disso, o repasse responde `404`; um repasse desconhecido ou reaberto também responde `404` ao pagar.
 
 ## O que não é devolvido
 

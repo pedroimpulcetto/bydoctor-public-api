@@ -1,9 +1,11 @@
 ---
 title: "Comandas e pacotes"
-description: "Ler as comandas da clínica, com linhas e pagamentos, e os pacotes vendidos aos pacientes, com o saldo de sessões. Somente leitura, com o escopo bills:read."
+description: "Ler e operar as comandas da clínica (linhas, descontos, pagamentos, fechamento) e os pacotes vendidos aos pacientes, com o saldo de sessões. Escopos bills:read e bills:write."
 ---
 
 A comanda é a conta de um paciente em um dia: o que foi feito, quanto custou, o que já foi pago e o que falta. O pacote é uma venda de várias sessões de uma vez, com o saldo de cada item. Os valores são os mesmos das telas do aplicativo.
+
+## Leitura
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
@@ -11,11 +13,32 @@ A comanda é a conta de um paciente em um dia: o que foi feito, quanto custou, o
 | `GET` | `/bills/{id}` | `bills:read` | Consultar uma comanda |
 | `GET` | `/patient-packages` | `bills:read` | Listar pacotes de pacientes |
 | `GET` | `/patient-packages/{id}` | `bills:read` | Consultar o pacote de um paciente |
+| `GET` | `/patient-packages/eligible` | `bills:read` | Itens de pacote que o paciente pode usar num atendimento |
+| `GET` | `/patient-packages/{id}/payments` | `bills:read` | Pagamentos de um pacote |
+| `GET` | `/package-templates` | `clinic:read` | Modelos de pacote que a clínica vende |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+## Escrita
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `POST` | `/bills` | `bills:write` | Abrir uma comanda |
+| `POST` | `/bills/{id}/lines` | `bills:write` | Lançar uma linha |
+| `PATCH`, `DELETE` | `/bills/{id}/lines/{line_id}` | `bills:write` | Alterar ou remover uma linha |
+| `POST`, `DELETE` | `/bills/{id}/discount`, `/bills/{id}/lines/{line_id}/discount` | `bills:write` | Aplicar ou retirar desconto |
+| `POST` | `/bills/{id}/lines/{line_id}/package` | `bills:write` | Pagar uma linha com uma sessão de pacote |
+| `POST` | `/bills/{id}/lines/{line_id}/unlink` | `bills:write` | Desfazer o pagamento com pacote |
+| `POST` | `/bills/{id}/payments` | `bills:write` | Registrar um pagamento |
+| `POST` | `/bills/{id}/close`, `/bills/{id}/reopen`, `/bills/{id}/cancel` | `bills:write` | Fechar, reabrir ou cancelar |
+| `POST` | `/patient-packages` | `bills:write` | Vender um pacote a um paciente |
+| `POST` | `/patient-packages/{id}/payments` | `bills:write` | Registrar um pagamento do pacote |
+| `POST` | `/patient-packages/{id}/consume` | `bills:write` | Dar baixa manual numa sessão |
+| `POST` | `/patient-packages/{id}/cancel` | `bills:write` | Cancelar um pacote vendido |
+| `POST`, `PATCH`, `DELETE` | `/package-templates`, `/package-templates/{id}` | `bills:write` | Criar, alterar e remover modelos de pacote |
+
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `bills:read` é a área **Comandas e pacotes** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `bills:read` é a área **Comandas e pacotes** do formulário da chave, em **Ver**; `bills:write` é **Ver e alterar**. A escrita também exige `bills:read` na chave, e quem cria a chave precisa das permissões do aplicativo por trás de cada escopo. Uma chave nunca é editada: as escritas e as leituras novas (por exemplo `/patient-packages/eligible`) só existem numa chave criada depois do lançamento, e numa chave antiga a leitura nova responde `403` com `code: key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
 O nome do serviço, do produto ou do pacote aparece, porque é o rótulo da cobrança que a recepção já vê.
@@ -51,7 +74,7 @@ Uma comanda pelo `id`, com cada linha (o que foi cobrado, de qual profissional, 
 
 `GET /patient-packages`
 
-Quantas sessões o paciente ainda tem? Os pacotes vendidos, do mais recente ao mais antigo, com o saldo de cada item (vendidas, usadas, reservadas e livres), a validade e quanto falta pagar. Use `patient_id` para um paciente só. Um pacote vencido ou já todo usado continua `status: active`. Inclui os cancelados. Os modelos de pacote que a clínica vende não estão aqui. `date_from` e `date_to` filtram o dia da venda.
+Quantas sessões o paciente ainda tem? Os pacotes vendidos, do mais recente ao mais antigo, com o saldo de cada item (vendidas, usadas, reservadas e livres), a validade e quanto falta pagar. Use `patient_id` para um paciente só. Um pacote vencido ou já todo usado continua `status: active`. Inclui os cancelados. `date_from` e `date_to` filtram o dia da venda. Os modelos que a clínica vende estão em `GET /package-templates`.
 
 | Parâmetro | Obrigatório | Descrição |
 |---|---|---|
@@ -65,6 +88,42 @@ Quantas sessões o paciente ainda tem? Os pacotes vendidos, do mais recente ao m
 `GET /patient-packages/{id}`
 
 O pacote de um paciente pelo `id`, com o saldo de sessões e cada uso já registrado (`uses`), desfeitos incluídos.
+
+## Regras de escrita
+
+- **Nada é apagado.** Cancelar uma comanda ou um pacote, remover uma linha e retirar um desconto mantêm o registro, que continua legível (`status: cancelled`, desconto inativo). Um modelo de pacote removido deixa de aparecer e de ser vendido; um que já foi vendido responde `409` com `code: template_sold`, e a saída é `PATCH` com `is_active: false`.
+- **Só comanda aberta.** Lançar, alterar ou remover linha, aplicar desconto e pagar com pacote numa comanda fechada ou cancelada respondem `409` com `code: not_open`. Registrar pagamento é a exceção: uma comanda fechada também recebe, e uma cancelada responde `409` com `code: comanda_cancelled`.
+- **Valores.** `amount`, `value` de desconto e `unit_price` são texto com duas casas decimais (`"150.00"`). O desconto tem `type` `percent` (até 100) ou `fixed`, `value` maior que zero e `reason` obrigatório, que nunca volta nas respostas. O `amount` de um pagamento não passa do saldo (`amount_exceeds_balance`, `400`). A linha de um pacote e a linha paga por pacote ou convênio têm o valor fixado e recusam desconto.
+- **Mês fechado.** Registrar um pagamento, vender ou cancelar um pacote com data num mês contábil encerrado responde `409` com `code: period_closed`. Reabrir uma comanda fechada num mês encerrado lança o estorno no período atual.
+- **Recusas de regra.** Estoque, pacote, valor, conta bancária, maquininha, parcelas e bandeira recusados vêm com `code` na resposta. Cancelar uma comanda com pagamento confirmado, pacote ativo vendido nela ou nota fiscal emitida responde `409`; reabrir uma com nota fiscal emitida, também.
+- **Caixa.** Um pagamento em `cash` entra no caixa aberto da clínica, se houver um; sem caixa aberto, fica fora do caixa. Uma chave nunca abre um caixa.
+
+### Idempotency-Key
+
+O cabeçalho `Idempotency-Key` funciona como em [Agendamentos](/agendamentos#idempotency-key): até 255 caracteres, vale 24 horas, a repetição devolve a mesma resposta com `Idempotent-Replayed: true`, uma chave com corpo diferente ou em outra rota responde `422`, e repetir enquanto a primeira ainda roda responde `409` com `code: idempotency_in_progress`.
+
+É **obrigatório** (sem ele, `400`) em `POST /bills/{id}/lines`, `POST /bills/{id}/payments`, `POST /bills/{id}/lines/{line_id}/package`, `POST /patient-packages`, `POST /patient-packages/{id}/payments` e `POST /patient-packages/{id}/consume`: são as chamadas que lançam dinheiro ou gastam sessão. É opcional em `POST /bills` e `POST /package-templates`. Abrir uma comanda é naturalmente repetível: se o paciente já tem uma aberta no dia, a mesma volta com `200`; uma nova responde `201`.
+
+## Registrar um pagamento
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9a4c2e10-5b7d-4f3a-8c61-0d2e7b9f1a33" \
+  -d '{
+    "amount": "150.00",
+    "method": "pix",
+    "bank_account_id": 3
+  }' \
+  "https://api.bydoctor.com.br/api/public/v1/bills/0b7c6a52-3f7e-4c1d-9a55-2f1e8d7b6c40/payments"
+```
+
+`method` é `pix`, `credit_card`, `debit_card`, `cash`, `bank_transfer` ou `other`. Para cartão, envie também `card_brand`, `installments` e `card_machine_id`; a taxa vem da tabela de taxas da clínica. A resposta é a comanda com o pagamento. Com a venda de um pacote na comanda, o valor cobre primeiro as linhas e o resto vai para o pacote: uma chamada pode registrar dois pagamentos, ambos em `payments`. A `observation` enviada nunca volta.
+
+## Pacotes
+
+`POST /patient-packages` vende um modelo ativo (`template_id`) a um paciente (`patient_id`): o pacote nasce `active`, com as sessões do modelo, a conta a receber do preço (vencimento em `due_date`, ou no dia da venda) e a venda lançada na comanda do paciente no dia. `GET /patient-packages/eligible?patient_id=` com `appointment_type_id` ou `service_id` mostra os itens que servem para um atendimento, e `POST /bills/{id}/lines/{line_id}/package` paga a linha com um deles: uma consulta já atendida gasta a sessão na hora, uma ainda por atender a reserva. `POST /patient-packages/{id}/consume` dá baixa manual (falta, uso anterior ao sistema) e exige `note`, que nunca volta. Um pagamento do pacote não passa do saldo da parcela em aberto mais antiga (`amount_exceeds_package_balance`). Cancelar um pacote não impede por sessões usadas nem por pagamentos recebidos, que continuam registrados; nada é enviado à prefeitura.
 
 ## O que não é devolvido
 

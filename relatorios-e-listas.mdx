@@ -1,23 +1,33 @@
 ---
 title: "Relatórios e listas"
-description: "Ler totais de agendamentos, listas de pacientes, curva ABC e campanhas. Somente leitura, com o escopo reports:read."
+description: "Ler totais e séries de agendamentos, listas de pacientes, curva ABC e campanhas, montar listas e iniciar campanhas de WhatsApp. Escopos reports:read, messages:write e campaigns:send."
 ---
 
-Os totais de agendamentos por situação e tipo, as listas de pacientes que a clínica montou (como faltas recentes ou inativos), a curva ABC de receita e o resultado das campanhas.
+Os totais de agendamentos por situação e tipo, a série por dia ou mês, os pacientes novos, as listas de pacientes que a clínica montou (como faltas recentes ou inativos), a curva ABC de receita e o resultado das campanhas. Com escopos de escrita, a chave também cria e altera listas de pacientes e inicia campanhas de WhatsApp.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/abc-curve` | `reports:read` | Curva ABC de pacientes |
 | `GET` | `/abc-patients` | `reports:read` | Listar pacientes da curva ABC |
 | `GET` | `/appointments-summary` | `reports:read` | Resumo de agendamentos |
-| `GET` | `/campaigns` | `reports:read` | Listar campanhas |
-| `GET` | `/patient-lists` | `reports:read` | Listar listas de pacientes |
+| `GET` | `/appointments-trend` | `reports:read` | Agendamentos por dia ou mês |
+| `GET` | `/patient-growth` | `reports:read` | Pacientes novos por dia ou mês |
+| `GET` | `/patient-lists`, `/patient-lists/{id}` | `reports:read` | Listar e consultar listas de pacientes |
 | `GET` | `/patient-lists/{id}/patients` | `reports:read` | Pacientes de uma lista |
+| `GET` | `/patient-lists/preview` | `reports:read` | Pré-visualizar os pacientes de um filtro |
+| `GET` | `/campaigns`, `/campaigns/{id}` | `reports:read` | Listar e consultar campanhas |
+| `GET` | `/campaigns/{id}/recipients` | `reports:read` | Destinatários de uma campanha |
+| `GET` | `/patient-list-options` | `messages:read` | Filtros, colunas e escolhas para montar uma lista |
+| `GET` | `/campaign-options` | `messages:read` | O que a clínica pode usar numa campanha |
+| `POST` `PATCH` `DELETE` | `/patient-lists`, `/patient-lists/{id}` | `messages:write` | Criar, mudar e remover listas |
+| `POST` | `/campaigns` | `campaigns:send` | Iniciar uma campanha (sai da clínica) |
+| `POST` | `/campaigns/{id}/cancel`, `/campaigns/{id}/resume` | `campaigns:send` | Cancelar e retomar (saem da clínica) |
+| `POST` | `/campaigns/{id}/recipients/{patient_id}/retry` | `campaigns:send` | Reenviar a um paciente (sai da clínica) |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `reports:read` é a área **Relatórios e listas** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `reports:read` é a área **Relatórios e listas** do formulário da chave, que só tem **Ver**. As escritas e as duas rotas de opções pertencem à área **Mensagens**: `messages:read` abre `/patient-list-options` e `/campaign-options`, `messages:write` abre as listas e `campaigns:send` (**Enviar campanhas e modelos a pacientes**) abre as campanhas. Uma chave que cria listas ou inicia campanhas precisa também de `reports:read` para ler o resultado. Só quem já tem as permissões no aplicativo pode liberar cada escopo, e uma chave existente nunca os ganha: crie uma chave nova. As rotas marcadas `x-since: "2"` no OpenAPI respondem `403` `key_predates_operation` numa chave criada antes de 27/12/2026. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
 `/patient-lists/{id}/patients` devolve o telefone do paciente, porque a lista serve para entrar em contato.
@@ -61,7 +71,7 @@ Quantas consultas, faltas e cancelamentos houve no período? Conta os agendament
 
 `GET /campaigns`
 
-As campanhas de WhatsApp enviadas a listas de pacientes, da mais recente para a mais antiga, só com as quantidades: nem destinatários, nem texto. Campanhas de listas que filtram por diagnóstico não aparecem.
+As campanhas de WhatsApp enviadas a listas de pacientes, da mais recente para a mais antiga, só com as quantidades. Os destinatários estão em `/campaigns/{id}/recipients`; o texto nunca é devolvido. Campanhas de listas que filtram por diagnóstico não aparecem.
 
 | Parâmetro | Obrigatório | Descrição |
 |---|---|---|
@@ -79,10 +89,69 @@ As listas de pacientes que a clínica montou em Listas, como faltas recentes ou 
 
 Quem está na lista agora: os filtros dela são aplicados a cada consulta. `count` é o total de pacientes. Traz nome, telefone, última e próxima consulta, faltas e último profissional. Pacientes inativos nunca entram.
 
+## Série de agendamentos e pacientes novos
+
+`GET /appointments-trend` e `GET /patient-growth` pedem `date_from` e `date_to` (até 366 dias) e aceitam `group_by=day` (padrão) ou `month`. Dias e meses sem registro vêm com zero.
+
+- `/appointments-trend` traz, por ponto, `total` (sem os cancelados) e `confirmed` (qualquer status menos `scheduled`: `requested`, `confirmed`, `checked_in`, `completed` e `no_show`). Receita não faz parte do relatório: veja `/finance-summary`.
+- `/patient-growth` traz `new_patients` por ponto, no fuso da clínica.
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/patient-growth?date_from=2026-12-01&date_to=2026-12-31&group_by=day" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+## Montar listas de pacientes
+
+Uma lista é um filtro salvo, usado em **Listas** no aplicativo e nas campanhas. Criar ou mudar uma lista não envia nada.
+
+1. `GET /patient-list-options` devolve os filtros que uma lista aceita (com operadores e valores), as colunas e as escolhas da clínica (profissionais, tipos de consulta, convênios e serviços, só `id` e nome).
+2. `GET /patient-lists/preview?filters=` mostra quem o filtro traria, sem salvar. `filters` é um objeto JSON em texto.
+3. `POST /patient-lists` salva (`name`, `filters`, `columns`, `description`). Os nomes podem repetir.
+
+`PATCH /patient-lists/{id}` muda só o que for enviado; `{}` não muda nada. `DELETE` remove a lista (`204`; a segunda chamada responde `404`): campanhas já feitas guardam a própria cópia, e se algo ainda depende da lista a resposta é `409` `in_use`.
+
+Os filtros clínicos, de diagnóstico, não existem para uma chave: um filtro desses responde `400` em `filters` ou `columns`. Um filtro amplo demais responde `400` em `detail`.
+
+O formato de cada filtro está em `value_schema`, na resposta de `/patient-list-options`.
+
+## Iniciar uma campanha
+
+Uma campanha envia um modelo de WhatsApp aprovado a vários pacientes. **Ela sai da clínica e usa a cota de mensagens**: `POST /campaigns` e as outras três ações são marcadas `x-outward`, e um cliente MCP pede confirmação antes de chamá-las.
+
+1. `GET /campaign-options` diz se a clínica pode enviar campanhas (só pelo número próprio), quais modelos servem (`eligible`) e quantas conversas ainda cabem nas próximas 24 horas.
+2. `POST /campaigns` com `template_id` e **exatamente um** público: `patient_ids` (até 100), `filters` (os de uma lista) ou `patient_list_id`. `excluded_patient_ids` tira pacientes de `filters` ou da lista.
+3. A resposta é a campanha (`201`) com os pacientes já definidos, e o envio segue em fila, uma mensagem por vez. Quem não tem telefone, recusou marketing, está inativo ou recebeu campanha nas últimas 24 horas é pulado: veja `GET /campaigns/{id}/recipients`.
+
+`Idempotency-Key` é obrigatório em `POST /campaigns` e nas ações de retomar e reenviar; repetir a chamada com a mesma chave não cria outra campanha. Cancelar não usa `Idempotency-Key`.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/campaigns" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 3f6b2a10-5e0d-4b8e-8c1a-9a7c2d4e6f10" \
+  -H "Content-Type: application/json" \
+  -d '{"template_id": 12, "patient_list_id": 5}'
+```
+
+Recusas que você vai encontrar:
+
+| Resposta | Quando |
+|---|---|
+| `400` no campo | Modelo, lista ou paciente que não existem na clínica, filtro inválido ou mais de um tipo de público. |
+| `409` `own_number_required` | A clínica não envia pelo número próprio. |
+| `409` `campaign_too_large` | Mais pacientes do que cabe numa campanha (traz `count` e `cap`). |
+| `409` `daily_cap_reached` | A franquia de 24 horas do número acabou (traz `remaining` e `allowance`). |
+| `409` `nothing_to_send` | Ninguém no público pode receber, inclusive ao repetir a chamada com outra chave. |
+| `503` `send_unavailable` | Fila indisponível. A campanha é cancelada e nada é enviado; repita a chamada. Se o envio já tinha começado, a resposta é `201`. |
+
+- `POST /campaigns/{id}/cancel`: o que ainda não saiu não será enviado, e o que já saiu não volta. Campanha já concluída ou cancelada responde `409` `not_cancellable`.
+- `POST /campaigns/{id}/resume`: só uma campanha pausada (`409` `not_resumable`); sem o número próprio conectado responde `409` `own_number_required` ou `blocked`.
+- `POST /campaigns/{id}/recipients/{patient_id}/retry`: o paciente precisa estar `failed` (`409` `not_retryable`). Uma falha com motivo `interrupted` ou `provider_error` pode já ter chegado ao paciente: reenviar pode entregar a mensagem duas vezes. Confirme antes.
+
 ## O que não é devolvido
 
 - Listas que filtram por diagnóstico (CID) e as campanhas feitas com elas: não aparecem em nenhuma resposta, nem pelo `id`.
 - As colunas salvas de uma lista, como CPF e e-mail: toda lista traz as mesmas colunas.
-- Os destinatários e o texto das campanhas.
+- O telefone dos destinatários e o texto das campanhas: `/campaigns/{id}/recipients` traz só o paciente (`id` e nome), a situação e o motivo.
 
 O nome do paciente aparece mesmo numa chave com a área Pacientes em **Sem acesso**. Valores em dinheiro são texto com duas casas decimais (`"150.00"`). As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

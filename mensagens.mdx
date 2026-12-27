@@ -1,24 +1,35 @@
 ---
 title: "Mensagens"
-description: "Ler as mensagens de WhatsApp enviadas e agendadas, a cota do mês e as automações. Somente leitura, com o escopo messages:read."
+description: "Ler as mensagens de WhatsApp enviadas e agendadas, a cota, as automações e os modelos, criar modelos e enviar, agendar e automatizar mensagens a pacientes. Escopos messages:read, messages:write, campaigns:send e messages:automate."
 ---
 
-O que a clínica enviou por WhatsApp e se chegou, o que está agendado, quanto resta da cota do mês e quais mensagens o sistema envia sozinho.
+O que a clínica enviou por WhatsApp e se chegou, o que está agendado, quanto resta da cota do mês, quais mensagens o sistema envia sozinho e os modelos que a clínica criou. Com escopos de escrita, a chave também cria modelos, envia um modelo a um paciente, agenda mensagens e configura automações.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
-| `GET` | `/automations` | `messages:read` | Listar automações |
-| `GET` | `/messages` | `messages:read` | Listar mensagens enviadas |
+| `GET` | `/messages`, `/messages/{id}` | `messages:read` | Mensagens enviadas |
+| `GET` | `/messages/{id}/history` | `messages:read` | Histórico de entrega de uma mensagem |
 | `GET` | `/messages-quota` | `messages:read` | Cota de mensagens do mês |
-| `GET` | `/scheduled-messages` | `messages:read` | Listar mensagens agendadas |
+| `GET` | `/whatsapp-account` | `messages:read` | Conta de WhatsApp da clínica |
+| `GET` | `/message-templates`, `/message-templates/{id}` | `messages:read` | Modelos de mensagem da clínica |
+| `GET` | `/message-templates-availability` | `messages:read` | Quantos modelos existem e se cabe outro |
+| `GET` | `/automations`, `/automations/{id}` | `messages:read` | Automações |
+| `GET` | `/automation-template-options` | `messages:read` | Modelos que uma automação pode usar |
+| `GET` | `/scheduled-messages`, `/scheduled-messages/{id}` | `messages:read` | Mensagens agendadas |
+| `POST` `PATCH` `DELETE` | `/message-templates`, `/message-templates/{id}` | `messages:write` | Criar, mudar e desativar modelos |
+| `POST` | `/message-templates/{id}/submit` | `messages:write` | Enviar o modelo à revisão da Meta |
+| `POST` | `/message-templates/{id}/send` | `campaigns:send` | Enviar um modelo a um paciente (sai da clínica) |
+| `POST` `PATCH` `DELETE` | `/automations`, `/automations/{id}` | `messages:automate` | Configurar automações (saem da clínica) |
+| `POST` `PATCH` | `/scheduled-messages`, `/scheduled-messages/{id}` | `messages:automate` | Agendar e reagendar (saem da clínica) |
+| `POST` | `/scheduled-messages/{id}/cancel` | `messages:automate` | Cancelar uma mensagem agendada |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `messages:read` é a área **Mensagens** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `messages:read` é a área **Mensagens** do formulário da chave. **Ver e alterar** acrescenta `messages:write`, e duas caixas à parte acrescentam `campaigns:send` (**Enviar campanhas e modelos a pacientes**) e `messages:automate` (**Criar automações e agendar mensagens**). As três exigem `messages:read` na mesma chave. Quem cria a chave precisa das permissões do aplicativo por trás de cada escopo; `messages:read` agora também pede ver pacientes. Uma chave existente nunca ganha escopos novos, e as leituras marcadas `x-since: "2"` no OpenAPI respondem `403` `key_predates_operation` numa chave criada antes de 27/12/2026. Veja [Escopos](/autenticacao#escopos).
 </Note>
 
-Enviar mensagem não faz parte desta área. A única mensagem que a API envia é a de agendamento criado; veja [Avisar o paciente](/agendamentos#avisar-o-paciente-notify_patient).
+As conversas do WhatsApp com os pacientes são outra área, com escopos próprios: veja [Conversas do WhatsApp](/conversas-do-whatsapp). A confirmação de agendamento criado também continua em [Avisar o paciente](/agendamentos#avisar-o-paciente-notify_patient).
 
 Os lembretes enviados desde um dia:
 
@@ -71,11 +82,63 @@ As mensagens que a equipe agendou para pacientes, pela data de envio. Nunca traz
 | `patient_id` | Não | `id` do paciente. |
 | `status` | Não | Situação da mensagem. Valores: `cancelled`, `not_sent`, `scheduled`, `sending`, `sent`. |
 
+## Modelos de mensagem
+
+Os modelos são os textos de WhatsApp que a clínica criou e submete à Meta. `GET /message-templates` traz a situação na Meta, se já podem ser enviados (`sendable`) e o texto, com as variáveis ainda entre chaves. Só leitura: nada é consultado na Meta, vale o que está guardado. Os modelos do sistema não aparecem.
+
+1. `GET /message-templates-availability` mostra quantos modelos a clínica tem, o limite e se pode criar mais. Fica indisponível enquanto o número próprio de WhatsApp estiver desconectado.
+2. `POST /message-templates` (`messages:write`) cria o modelo **como rascunho**: nada vai à Meta. Título já usado, texto vazio ou longo demais, variável que não existe e botão recusado respondem `400` no campo. Limite de modelos ou número desconectado: `409` `template_limit_reached` ou `whatsapp_disconnected`.
+3. `PATCH /message-templates/{id}` muda o rascunho; `button: null` tira o botão. Num modelo já enviado à Meta, o texto novo abre um rascunho ao lado da versão enviada, que continua valendo. Exige `Idempotency-Key`.
+4. `POST /message-templates/{id}/submit` envia o rascunho à revisão da Meta. Só depois de aprovado o modelo pode ser enviado a pacientes. Exige `Idempotency-Key`.
+5. `DELETE /message-templates/{id}` desativa o modelo (`204`), aqui e na conta de WhatsApp da clínica na Meta. Nada é apagado do histórico.
+
+Recusas do envio à Meta: `409` `nothing_to_submit`, `button_url_invalid` (o botão precisa de `https://`), `whatsapp_disconnected`, `provider_refused` (a Meta recusou o texto: repetir não adianta, revise) e `submission_conflict` (a Meta já guarda outra versão com este nome: desative o modelo e crie outro). `503` `upstream_unavailable` quando a Meta não responde: repita a mesma chamada. Depois de uma recusa de conteúdo, use uma `Idempotency-Key` nova ao reenviar o texto editado, porque a mesma chave repete o `409` por 24 horas.
+
+`GET /whatsapp-account` mostra se a clínica envia do número da ByDoctor ou do próprio, o estado da conexão, quantos modelos estão aprovados e o último veredito da Meta. Nunca traz chaves, PIN nem identificadores da conta.
+
+## Enviar um modelo a um paciente
+
+`POST /message-templates/{id}/send` (`campaigns:send`) **sai da clínica**: é marcada `x-outward` e um cliente MCP pede confirmação antes. Corpo: `patient_id` e, quando o modelo fala de consulta, `appointment_id` (um agendamento do próprio paciente); os que citam o profissional aceitam `professional_id`. `Idempotency-Key` é obrigatório.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/message-templates/12/send" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 6e1c0a52-9b7d-4f0a-8a31-5d2b9c7e4a10" \
+  -H "Content-Type: application/json" \
+  -d '{"patient_id": 123, "appointment_id": "b1f0c2d4-0000-4000-8000-000000000000"}'
+```
+
+O envio entra na fila: a resposta é a mensagem criada (`201`, `status: "queued"`), e o que aconteceu com ela aparece em `GET /messages/{id}/history`.
+
+| Resposta | Quando |
+|---|---|
+| `400` no campo | Paciente, agendamento ou profissional que não existem na clínica; paciente sem telefone, inativo ou que recusou mensagens; agendamento cancelado. |
+| `409` | Modelo não aprovado (`not_approved`), que envia documento (`document_required`), fora do número da clínica (`not_provisioned`, `not_on_shared`), WhatsApp desconectado (`whatsapp_disconnected`), cota do mês esgotada (`quota_exceeded`), limite de mensagens recentes ao paciente (`send_limit_reached`). |
+| `409` `duplicate_send` | Mesmo modelo, paciente, agendamento e profissional até dois minutos depois de um envio aceito. Para repetir uma chamada cuja resposta se perdeu, use a mesma `Idempotency-Key`. |
+| `503` `send_unavailable` | Fila indisponível: a mensagem pode não ter entrado. Confira `GET /messages?patient_id=` antes de enviar de novo. Logo depois de um `503` a mensagem pode aparecer como `failed` mesmo tendo saído. |
+
+## Agendar e automatizar (`messages:automate`)
+
+As duas famílias enviam mensagens a pacientes sem uma chamada a cada envio, e por isso são marcadas `x-outward`.
+
+- **Mensagens agendadas.** `POST /scheduled-messages` com `template_id`, `patient_id`, `date` e `time` (fuso da clínica) agenda uma mensagem pelo mesmo envio automático do aplicativo. Menos de 5 minutos à frente ou mais de 2 anos: `400` em `scheduled_for`. A mesma mensagem já agendada: `409` `already_scheduled`. Paciente inativo, que recusou mensagens ou sem telefone para WhatsApp: `400` em `patient_id`. Modelo que envia documento: `400`. `PATCH` muda a data e a hora e `POST /scheduled-messages/{id}/cancel` cancela; as duas só valem para mensagens agendadas ou não enviadas, e as demais respondem `409` `not_editable`.
+- **Automações.** `POST /automations` configura uma mensagem automática antes ou depois das consultas (`timing`: `before_appointment`, `after_completed`, `after_no_show`), com `offset_days`, `send_time` e o `template_id` de `GET /automation-template-options`. A clínica não escolhe telefones nem escreve texto. Ativa, a automação envia a partir do próximo ciclo automático (a cada 30 minutos) aos pacientes das consultas que combinam, e **quem já tem consulta marcada pode receber a mensagem no mesmo dia**. `professional_ids` e `appointment_type_ids` vazios valem para todos. Uma automação ativa idêntica a outra responde `400`, e o limite de automações da clínica responde `409` `rule_limit_reached`. `DELETE` remove a automação (`204`) e guarda o histórico.
+
+`Idempotency-Key` é obrigatório em `POST /scheduled-messages`, `POST /automations`, `PATCH /automations/{id}` e `PATCH /scheduled-messages/{id}`.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/scheduled-messages" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 0b9a7c3e-2d4f-4e6a-8b10-7c5d3e1f9a22" \
+  -H "Content-Type: application/json" \
+  -d '{"template_id": 12, "patient_id": 123, "date": "2026-12-30", "time": "09:00"}'
+```
+
 ## O que não é devolvido
 
-- O telefone, o texto da mensagem e o título do modelo.
+- O telefone e o texto da mensagem enviada ou agendada. O texto de um modelo da clínica vem de `/message-templates`.
 - O motivo de uma falha de envio: ele está no aplicativo.
 - Mensagens sobre documentos, formulários, envio de exames e códigos de acesso.
-- As conversas do WhatsApp.
+- As conversas do WhatsApp: elas têm a área [Conversas do WhatsApp](/conversas-do-whatsapp).
 
 O paciente aparece só com `id` e `name`, mesmo numa chave com a área Pacientes em **Sem acesso**. As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

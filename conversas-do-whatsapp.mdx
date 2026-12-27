@@ -1,0 +1,105 @@
+---
+title: "Conversas do WhatsApp"
+description: "Ler as conversas de WhatsApp da clínica com os pacientes, ligá-las a um paciente, marcá-las como lidas e responder. Escopos inbox:read, inbox:write e inbox:send."
+---
+
+A caixa de entrada de WhatsApp é onde a equipe conversa com os pacientes pelo número próprio da clínica. Cada conversa é com um contato, ligada ou não a um paciente, e tem uma janela de 24 horas para resposta em texto livre.
+
+Com a chave, você lê as conversas e as mensagens, liga uma conversa a um paciente, a marca como lida e responde.
+
+| Método | Rota | Escopo | Descrição |
+|---|---|---|---|
+| `GET` | `/inbox-status` | `inbox:read` | Se a caixa existe, se há número próprio e se ele pode enviar |
+| `GET` | `/inbox-conversations`, `/inbox-conversations/{id}` | `inbox:read` | Listar e consultar conversas |
+| `GET` | `/inbox-conversations/{conversation_id}/messages` | `inbox:read` | Mensagens de uma conversa |
+| `GET` | `/inbox-conversations/{conversation_id}/messages/{id}` | `inbox:read` | Uma mensagem |
+| `POST` | `/inbox-conversations/{id}/link`, `/unlink` | `inbox:write` | Ligar e desligar um paciente |
+| `POST` | `/inbox-conversations/{id}/read` | `inbox:write` | Marcar como lida |
+| `POST` | `/inbox-conversations/{conversation_id}/send-text` | `inbox:send` | Responder com um texto (sai da clínica) |
+| `POST` | `/inbox-conversations/{conversation_id}/send-template` | `inbox:send` | Enviar um modelo aprovado (sai da clínica) |
+| `POST` | `/inbox-conversations/{conversation_id}/messages/{message_id}/retry` | `inbox:send` | Reenviar uma mensagem que falhou (sai da clínica) |
+
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+
+<Note>
+  Os escopos são a área **Conversas do WhatsApp** do formulário da chave: **Ver** (`inbox:read`), **Ver e alterar** (`inbox:write`) e a caixa à parte **Responder conversas** (`inbox:send`). Cada escrita exige `inbox:read` na mesma chave. Quem cria a chave precisa da permissão de usar a caixa de entrada no aplicativo, e `inbox:write` e `inbox:send` pedem também ver pacientes. A área é nova: nenhuma chave criada antes de 27/12/2026 a tem, e uma chave existente nunca a ganha. Crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+</Note>
+
+<Warning>
+  As conversas são a troca da clínica com o paciente: o texto, o telefone e as mídias são dado de saúde. Não os registre em logs nem em ferramentas de terceiros, e libere esta área só para quem precisa.
+</Warning>
+
+## O que a chave pode e não pode fazer
+
+| Pode | Não pode |
+|---|---|
+| Ler conversas, mensagens e o estado da caixa. Ler **não** marca nada como lido. | Buscar pelo texto das mensagens. `q` casa só com o nome ou o telefone do paciente. |
+| Ligar e desligar um paciente numa conversa. | Ver as notas internas e as linhas de fluxo da equipe: elas não fazem parte da conversa do paciente. |
+| Marcar uma conversa como lida. | Enviar arquivos ou mídia: um texto vai de 1 a 4096 caracteres, sem anexos. |
+| Responder com texto dentro da janela de 24 horas, ou com um modelo aprovado dentro ou fora dela. | Enviar um texto livre com a janela fechada (`409` `window_closed`): use um modelo. |
+| Reenviar uma mensagem que falhou. | Apagar ou editar mensagens, ou atribuir a conversa a alguém: não há rota para isso. |
+
+## Ler conversas
+
+```bash
+curl "https://api.bydoctor.com.br/api/public/v1/inbox-conversations" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>"
+```
+
+Uma conversa traz `id` (UUID), `display_name` (o paciente ligado ou, sem ligação, o nome do WhatsApp), `phone` (só dígitos), `patient` (`null` sem paciente ligado), `patient_linked_automatically`, `unread_count`, `last_message_*` e a janela: `window_open` e `window_expires_at`. A lista vai da conversa mais recente para a mais antiga; sem `q`, só aparecem conversas com atividade, mas `GET /inbox-conversations/{id}` abre também uma sem atividade.
+
+`GET /inbox-conversations/{conversation_id}/messages` lista as mensagens da mais recente para a mais antiga. Cada uma traz `direction` (`in` do paciente, `out` da clínica), `type`, `body` (`null` se apagada ou sem texto), `status` (`received`, `pending`, `sending`, `sent`, `delivered`, `read`, `failed`), `origin` (`patient`, `inbox`, `phone_app` ou `automation`), `error_code` e `media`. Os links de mídia são temporários: baixe os arquivos logo. `sent_by` é `null` para o paciente, para envios automáticos e para os feitos por chave de API.
+
+Uma conversa, mensagem ou id malformado de outra clínica responde sempre o mesmo `404`.
+
+`GET /inbox-status` responde `enabled` (a clínica usa o número próprio ou ainda guarda conversas dele), `connected` (envia pelo número próprio) e `can_send` (o número está conectado e com o token válido). Só lê o que está guardado.
+
+## Ligar e marcar como lida
+
+- `POST /inbox-conversations/{id}/link` com `patient_id` liga a conversa a um paciente **ativo** da clínica. A ligação anterior, também a automática, é substituída e deixa de ser automática. Paciente inexistente, inativo ou de outra clínica responde o mesmo `400` em `patient_id`.
+- `POST /inbox-conversations/{id}/unlink` volta a mostrar o nome e o telefone do WhatsApp. Uma conversa sem paciente também responde `200`.
+- `POST /inbox-conversations/{id}/read` zera `unread_count`. **Atenção:** no número próprio da clínica, se havia mensagens do paciente por ler, o paciente recebe a confirmação de leitura (os dois vistos azuis no WhatsApp dele), uma vez. Repetir a chamada não avisa de novo.
+
+As três não usam `Idempotency-Key`: repetir a chamada deixa o mesmo estado. A resposta é a conversa como está guardada naquele momento: uma escrita simultânea pode já tê-la mudado.
+
+## Responder (`inbox:send`)
+
+As três ações abaixo **saem da clínica**: são marcadas `x-outward`, um cliente MCP pede confirmação antes de chamá-las e `Idempotency-Key` é obrigatório.
+
+### Texto
+
+`POST /inbox-conversations/{conversation_id}/send-text` com `id` e `body`. O `id` é um UUID que **você** cria: o mesmo `id` na mesma conversa é a mesma mensagem (`200` com a mensagem guardada, sem novo envio), e um `id` já usado em outra conversa responde `400` em `id`. A mensagem sai do número da clínica, sem o nome de quem enviou.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/inbox-conversations/<conversation_id>/send-text" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 9a1d4e7c-3b2f-4c68-8e05-1f6a7b9c2d44" \
+  -H "Content-Type: application/json" \
+  -d '{"id": "7f3c1e52-8a4b-4d19-b6e0-2c9d5a1f8e33", "body": "Olá! Sua consulta está confirmada para amanhã às 9h."}'
+```
+
+A resposta é a mensagem com `status: "pending"`: ela está guardada e um processo a envia. O andamento (`sent`, `delivered`, `read`, `failed`) vem da leitura da mensagem. Se a fila de envio estiver indisponível, a mensagem fica `pending` e um varredor (a cada minuto) a envia quando a fila voltar, o que pode ser bem depois. O envio automático nunca manda a mesma mensagem duas vezes.
+
+Recusas: janela de 24 horas fechada, `409` `window_closed` (envie um modelo); número desconectado, `409` `whatsapp_disconnected`. Nada é guardado em nenhum dos dois casos. Uma resposta ao paciente não é recusada por ele ter saído das mensagens de marketing nem por estar inativo.
+
+### Modelo
+
+`POST /inbox-conversations/{conversation_id}/send-template` com `id` (o UUID da mensagem, como em `send-text`), `template_id` e `patient_id`, e `appointment_id` e `professional_id` quando o modelo falar deles. Envia um modelo aprovado da clínica ao paciente ligado à conversa, dentro ou fora da janela de 24 horas.
+
+- `patient_id` de um paciente que a clínica não tem ou que não é o ligado à conversa: `400` em `patient_id`. Conversa sem paciente ligado, ou só com o usuário do WhatsApp (sem telefone): `409` `conversation_not_found`.
+- Modelo que a clínica não tem: `400` em `template_id`. Modelo não aprovado ou com documento: `400` em `template_id`.
+- Paciente inativo ou que saiu das mensagens de marketing: `400` em `patient_id`. Agendamento cancelado: `400` em `appointment_id`.
+
+### Reenviar
+
+`POST /inbox-conversations/{conversation_id}/messages/{message_id}/retry` reenvia uma mensagem que **falhou** e saiu da caixa de entrada. Uma mensagem que não falhou, ou que não saiu da caixa, responde `409` `not_retryable`; um texto com a janela fechada, `409` `window_closed`.
+
+Atenção a `error_code: "delivery_unknown"`: o envio não teve resposta, ou o processo morreu no meio, e a mensagem pode ter chegado ao paciente. Reenviar pode entregar duas vezes: confira antes. Os códigos da Meta e `whatsapp_disconnected`, `media_upload_failed`, `not_sent` e modelo indisponível indicam que a mensagem não saiu.
+
+## O que não é devolvido
+
+- As notas internas e as linhas de fluxo da equipe.
+- O texto citado numa resposta: `reply_to` traz só o `id` e o `type` da mensagem respondida.
+- Qualquer busca no texto das mensagens.
+
+As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.

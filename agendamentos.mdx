@@ -1,21 +1,41 @@
 ---
 title: "Agendamentos"
-description: "Listar, consultar, criar, alterar e cancelar agendamentos: filtros, ordem, paginação por cursor, aviso ao paciente, regras de escrita e códigos de erro."
+description: "Listar, consultar, criar, alterar e cancelar agendamentos, resolver solicitações de agendamento online, avisar o paciente, gerar links e abrir teleconsultas: filtros, escopos, regras de escrita e códigos de erro."
 ---
 
-A API expõe cinco endpoints no recurso de agendamentos:
+A API expõe estes grupos de rotas no recurso de agendamentos:
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/appointments` | `appointments:read` | Lista agendamentos, com filtros e paginação |
 | `GET` | `/appointments/{id}` | `appointments:read` | Detalhe de um agendamento específico |
-| `POST` | `/appointments` | `appointments:write` | Cria um agendamento presencial |
+| `POST` | `/appointments` | `appointments:write` | Cria um agendamento |
 | `PATCH` | `/appointments/{id}` | `appointments:write` | Altera campos de um agendamento |
 | `POST` | `/appointments/{id}/cancel` | `appointments:write` | Cancela um agendamento |
+| `GET` | `/appointments/{id}/history` | `appointments:read` | Histórico de alterações |
+| `POST` | `/appointments/series`, `/appointments/series/{recurrence_group}/cancel`; `GET` `/appointments/series/preview` | `appointments:manage` | Séries de agendamentos (veja [Gestão completa da agenda](#gestão-completa-da-agenda)) |
+| `POST` | `/appointments/{id}/booking-request/confirm` e `/decline` | `booking_requests:resolve` | Resolve uma solicitação de agendamento online |
+| `POST` | `/appointments/{id}/call-to-panel` | `appointments:write` | Chama o paciente no painel da sala de espera |
+| `GET` / `POST` | `/appointments/{id}/confirmation-preview`, `/send-confirmation` | `appointments:write` / `notifications:send` | Mensagem de confirmação ao paciente |
+| `GET` / `POST` | `/appointments/{id}/form-link`, `/upload-link` e as prévias | `patient_links:create` | Links de formulário e de envio de documentos |
+| `POST` | `/appointments/{id}/send-form-link`, `/send-upload-link` | `notifications:send` | Envia esses links ao paciente |
+| `GET` / `POST` | `/appointments/{id}/telehealth-room` e `/telehealth-room/...`; `/telehealth-rooms`; `/telehealth-quota` | `appointments:read`, `telehealth:manage`, `notifications:send` | Teleconsulta (veja [Teleconsulta](#teleconsulta)) |
 
-Nenhuma rota tem barra final. Não existem `PUT` nem `DELETE`. Na referência da API gerada a partir do OpenAPI, o parâmetro de rota das URLs de detalhe aparece como `public_id` — é o mesmo valor do campo `id` no corpo da resposta, o identificador do agendamento (veja [Identificador](#identificador) abaixo).
+Nenhuma rota tem barra final. Não existem `PUT` nem `DELETE`. Na referência da API gerada a partir do OpenAPI, o parâmetro de rota das URLs de detalhe aparece como `public_id` — é o mesmo valor do campo `id` no corpo da resposta, o identificador do agendamento (veja [Identificador](#identificador) abaixo). A **Referência da API** traz cada rota com os campos.
 
 Toda escrita devolve o **mesmo objeto de agendamento** que `GET` devolve, já com o estado gravado — não é preciso consultar de novo.
+
+## Qual escopo cada chave tem
+
+- Uma chave só tem o que a clínica marcou **na criação**. Uma chave nunca é editada: para usar uma rota nova, crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+- Escrever exige ler: `appointments:write` pede `appointments:read` na mesma chave. Quem cria a chave precisa, no aplicativo, das permissões por trás de cada escopo (agenda de todos os profissionais, para as escritas).
+- As leituras novas desta versão (histórico, teleconsulta, prévias) respondem `403` com `key_predates_operation` numa chave criada antes de 27/12/2026, mesmo com `appointments:read`.
+- As rotas marcadas como **saem da clínica** (`x-outward` no OpenAPI) mandam uma mensagem ao paciente, geram um link para ele ou abrem uma sala de vídeo. Um assistente por [MCP](/assistentes-de-ia) pergunta antes de chamá-las: `booking_requests:resolve`, `patient_links:create`, `telehealth:manage` e `notifications:send`.
+- Estas regras valem para toda chave:
+  - um agendamento **cancelado** não é alterado (`409` `appointment_cancelled`);
+  - uma **solicitação de agendamento online** (`status: "requested"`, o "Solicitado" do aplicativo) é resolvida por [confirmar ou recusar](#solicitações-de-agendamento-online), nunca por mudança de `status`;
+  - `start_at` fica entre **1 ano no passado e 730 dias à frente**;
+  - um valor (`amount`) **negativo** é recusado com `400`.
 
 ## Listar agendamentos
 
@@ -144,7 +164,7 @@ curl -X POST \
 | `patient_id` | `integer` | sim | `patient.id` de um paciente **ativo** da clínica. Encontre ou cadastre o paciente em [Pacientes](/pacientes). |
 | `professional_id` | `integer` | sim | `id` de um profissional ativo da clínica que atende pacientes, listado em [`GET /professionals`](/profissionais). |
 | `appointment_type_id` | `integer` | sim | `id` de um tipo de atendimento ativo **que o profissional atende**, listado em [`GET /appointment-types?professional_id=`](/tipos-de-atendimento). Um tipo que o profissional não atende responde `400` no campo. |
-| `start_at` | `datetime` (ISO 8601) | sim | Início do atendimento, em ordem ano-mês-dia (`2026-10-03T14:00:00-03:00`). Sem fuso horário, é lido no fuso horário da clínica (padrão `America/Sao_Paulo`). Os segundos devem ser `00`. Aceito entre 1 ano no passado e 2 anos no futuro; a mensagem de erro traz as datas-limite. |
+| `start_at` | `datetime` (ISO 8601) | sim | Início do atendimento, em ordem ano-mês-dia (`2026-10-03T14:00:00-03:00`). Sem fuso horário, é lido no fuso horário da clínica (padrão `America/Sao_Paulo`). Os segundos devem ser `00`. Aceito de 365 dias atrás a 730 dias à frente (`400` em `start_at` fora disso); a mensagem de erro traz as datas-limite. |
 | `room_id` | `integer` | não | `id` de uma sala ativa, listada em [`GET /rooms`](/salas). Omitido ou `null`, a API usa a sala padrão da grade do profissional, se houver. |
 | `note` | `string` | não | Observação interna, até 2.000 caracteres. |
 | `allow_overlap` | `boolean` | não | `true` encaixa o agendamento mesmo que o profissional já tenha outro no mesmo intervalo. Padrão `false`: um horário ocupado responde `409` com `code: "appointment_overlap"`. |
@@ -152,7 +172,7 @@ curl -X POST \
 
 Responde `201 Created` com o objeto do agendamento. O agendamento nasce:
 
-- **presencial** (`modality: "in_person"`) — a API não cria teleconsultas;
+- **presencial** (`modality: "in_person"`) — só a chave com [Gestão completa da agenda](#gestão-completa-da-agenda) cria teleconsultas;
 - com `status: "scheduled"` e `origin: "api"`;
 - no tipo informado em `appointment_type_id` e com o pagador Particular da clínica, com o valor e a duração da tabela de preços e atendimentos da clínica para esse profissional, tipo e pagador — convênio e valor são ajustados no aplicativo, se necessário.
 
@@ -232,7 +252,7 @@ Mais três regras:
 
 ## Alterar um agendamento
 
-Requer o escopo `appointments:write`. Envie **apenas os campos que mudam** — o corpo vazio responde `400`.
+Requer o escopo `appointments:write`. Envie **apenas os campos que mudam**. Um corpo vazio, ou que não muda nada, responde `200` com o objeto atual e não grava nada. As recusas de agendamento cancelado, solicitação online e teleconsulta vêm antes e valem também para corpo vazio.
 
 ```bash
 curl -X PATCH \
@@ -249,7 +269,7 @@ curl -X PATCH \
 | `room_id` | `integer` ou `null` | Troca a sala. `null` volta para a sala padrão da grade do profissional (ou nenhuma, se a clínica não exige sala). |
 | `note` | `string` | Substitui a observação interna. |
 | `status` | `string` | `scheduled` ou `confirmed`, nas duas direções. Os demais status (`checked_in`, `completed`, `no_show`) são definidos apenas pelo aplicativo, porque disparam fluxos financeiros e clínicos. |
-| `allow_overlap` | `boolean` | `true` encaixa o agendamento no novo horário ou profissional mesmo com outro agendamento no intervalo. Sozinho não é uma alteração: responde `400`. |
+| `allow_overlap` | `boolean` | `true` encaixa o agendamento no novo horário ou profissional mesmo com outro agendamento no intervalo. Sozinho não muda nada. |
 
 Responde `200 OK` com o objeto atualizado. O tipo de atendimento não muda pela API: ele define o valor e a duração, fixados na criação. O bloqueio de agenda, o horário de atendimento e o conflito de horário (`slot_blocked`, `outside_working_hours`, `appointment_overlap`) só são verificados quando `start_at` ou `professional_id` mudam — alterar só `status` ou `note` de um encaixe continua funcionando.
 
@@ -260,7 +280,9 @@ As mesmas do aplicativo:
 - Só agendamentos **presenciais** com `status` `scheduled` ou `confirmed` aceitam alteração. Qualquer outro caso responde `409` (veja os códigos abaixo).
 - A partir de `confirmed`, **apenas `status` pode mudar**. Para reagendar ou trocar o profissional de um agendamento confirmado, volte-o para `scheduled` primeiro (`{"status": "scheduled"}`) e altere em seguida.
 - Um agendamento cujo prontuário já foi preenchido pelo profissional está congelado: nada muda, nem o status (`409` `appointment_finalized`).
-- Solicitações de agendamento online feitas por pacientes (`status: "requested"`) são confirmadas ou recusadas no aplicativo, não pela API.
+- Solicitações de agendamento online feitas por pacientes (`status: "requested"`) respondem `409` `appointment_requested` a qualquer alteração. Resolva-as com [confirmar ou recusar](#solicitações-de-agendamento-online).
+- Um agendamento cancelado responde `409` `appointment_cancelled`; o cancelamento em si é idempotente (`200`).
+- Um valor negativo é recusado: `amount` existe só em chaves com [Gestão completa da agenda](#gestão-completa-da-agenda) e responde `400` no campo `amount` quando é negativo.
 
 ## Cancelar um agendamento
 
@@ -278,6 +300,56 @@ Só um agendamento presencial com `status: "scheduled"` pode ser cancelado — a
 
 O agendamento cancelado continua aparecendo na listagem com `status: "cancelled"` e `updated_at` atualizado, como descrito em [Sincronização](/sincronizacao).
 
+## Solicitações de agendamento online
+
+Quando o paciente pede um horário pelo agendamento online, o agendamento nasce com `status: "requested"` e `origin: "patient_booking"`. Duas rotas o resolvem. Ambas exigem o escopo `booking_requests:resolve` (e `appointments:read` na chave), exigem o cabeçalho `Idempotency-Key` (sem ele, `400`) e avisam o paciente por WhatsApp com o modelo de mensagem da clínica. O aviso é enfileirado depois da resposta: `200` não quer dizer entregue.
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4a1d6c9e-0b53-4f7a-8d21-6e9c3b7a5f10" \
+  -d '{ "allow_overlap": false }' \
+  "https://api.bydoctor.com.br/api/public/v1/appointments/3fa85f64-5717-4562-b3fc-2c963f66afa6/booking-request/confirm"
+```
+
+| Rota | O que faz | Recusas `409` |
+|---|---|---|
+| `POST .../booking-request/confirm` | O agendamento passa a `scheduled`. Numa teleconsulta, a sala é criada e o convite enviado. Aceita `allow_overlap` para encaixar. | `booking_request_resolved`, `booking_request_expired`, `slot_blocked` (`allow_overlap` não o ignora), `appointment_overlap`, `telehealth_quota_exhausted`, `period_closed` |
+| `POST .../booking-request/decline` | O agendamento é cancelado. Aceita `reason` (até 200 caracteres, guardado na clínica e não enviado ao paciente). Pode recusar uma solicitação vencida. | `booking_request_resolved`, `appointment_finalized` |
+
+Um agendamento que não é uma solicitação de paciente da clínica responde `404`. Ambas respondem com o objeto do agendamento.
+
+## Gestão completa da agenda
+
+A chave criada com a caixa **Gestão completa da agenda** (escopo `appointments:manage`, na área **Agenda e bloqueios**) segue as regras do aplicativo, e não as da chave comum. Ela também precisa de `appointments:write`. Esta página descreve a chave comum; a chave com gestão completa muda isto (os detalhes campo a campo estão na **Referência da API**, em cada rota):
+
+- **Objeto.** Cada agendamento traz também `duration_minutes`, `health_plan`, `amount`, `cancelled_at` e `recurrence_group`.
+- **Criar.** Aceita ainda `modality` (`telehealth` cria uma teleconsulta, sem sala e usando a cota mensal), `health_plan_id`, `duration_minutes` (5 a 480, de 5 em 5) e `status` (`scheduled`, `confirmed`, `checked_in`, `completed` ou `no_show`, com os efeitos do aplicativo). `requested` e `cancelled` não são aceitos. Um campo desconhecido responde `400`.
+- **Alterar.** Aceita também `modality`, `patient_id`, `appointment_type_id`, `health_plan_id`, `duration_minutes` e `amount`. `status` aceita os mesmos valores da criação e pode voltar a `scheduled`. Um corpo que não muda nada responde `200`, também num agendamento cancelado. Uma mudança real num cancelado responde `409` `appointment_cancelled`. Numa solicitação online, mudar o `status` responde `409` `appointment_requested`. `amount` negativo, ou num agendamento coberto por pacote, responde `400`. Com `checked_in`, `completed` ou `no_show`, só o `status` muda (`409` `appointment_status_locked`).
+- **Cancelar.** Aceita `force: true`, que cancela mesmo com a comanda paga ou fechada. Cancela também teleconsultas (a cota do mês volta se o horário não passou).
+- **Filtros de lista.** `appointment_type_id` e `recurrence_group`; `status`, `room_id` e `appointment_type_id` aceitam vários valores separados por vírgula.
+- **Séries.** `POST /appointments/series` cria de 2 a 52 agendamentos (`frequency`: `daily`, `weekly` ou `monthly`; `count`), exige `Idempotency-Key` e aceita no máximo 3 séries por minuto por chave. Uma data que não pode ser agendada é pulada e listada em `skipped`; se nenhuma pode, responde `409` `series_no_free_date`. `GET /appointments/series/preview` mostra cada data e seus conflitos sem gravar. `POST /appointments/series/{recurrence_group}/cancel` cancela os agendamentos futuros da série e lista em `skipped` os que as regras não deixam cancelar. Cada agendamento criado ou cancelado envia o seu webhook, então uma série pode enviar até 52.
+
+## Avisos e links ao paciente
+
+- `POST .../send-confirmation` (`notifications:send`) envia a confirmação do agendamento; `GET .../confirmation-preview` (`appointments:write`) mostra a mensagem, com o link de confirmação, que é um segredo.
+- `POST .../form-link` e `POST .../upload-link` (`patient_links:create`) geram um link público, reaproveitando um ainda válido. `GET .../form-link-preview` e `.../upload-link-preview` mostram o convite. Quem tiver o link o usa: trate-o como senha.
+- `POST .../send-form-link` e `.../send-upload-link` (`notifications:send`) mandam o link por WhatsApp, sem devolvê-lo.
+- Todo envio exige `Idempotency-Key`. Repetir com a mesma chave não envia de novo; outra chave envia outra mensagem. `queued` não é entregue.
+- `POST .../call-to-panel` (`appointments:write`) anuncia o paciente no painel da sala de espera. Responde `409` `appointment_not_waiting` se ele não está aguardando.
+
+## Teleconsulta
+
+- `GET /appointments/{id}/telehealth-room`, `GET /telehealth-rooms`, `GET /telehealth-rooms/{id}` e `GET /telehealth-quota` usam `appointments:read`. As respostas nunca trazem o endereço nem a credencial da sala: a chave não entra na chamada.
+- `POST .../telehealth-room` e `POST .../telehealth-room/reopen` exigem `telehealth:manage` e `Idempotency-Key`. Recusas: `telehealth_not_eligible`, `telehealth_appointment_cancelled`, `telehealth_room_window_passed`; `503` `telehealth_provider_unavailable` quando o provedor de vídeo falha.
+- `POST .../telehealth-room/send-invite` (`notifications:send`) envia o convite e responde `202`. `POST /telehealth-rooms/{id}/end` (`appointments:write`) encerra a chamada.
+- A chave comum não cria nem altera teleconsulta (`409` `modality_unsupported`). Para criar uma, use a chave com [Gestão completa da agenda](#gestão-completa-da-agenda) e `modality: "telehealth"`.
+
+## Histórico
+
+`GET /appointments/{id}/history` devolve as alterações, da mais recente para a mais antiga, sem paginação. Cada entrada traz `at`, `action`, `author`, `api_key_name` (a chave que alterou, quando foi uma) e `changes`. Só aparecem campos que o agendamento já publica; observações e valores nunca aparecem.
+
 ## Escritas e webhooks
 
 Uma escrita pela API dispara os mesmos eventos de uma edição feita no aplicativo — `appointment.created`, `appointment.updated` ou `appointment.cancelled` — para **todos** os endpoints de webhook da clínica inscritos naquele evento, inclusive o seu. Se o seu sistema também recebe webhooks, espere receber o eco da própria escrita e trate-o de forma idempotente pelo `id` do agendamento.
@@ -292,7 +364,7 @@ As mensagens exatas de cada validação e as regras de formato estão em [Erros]
 
 | Código | Quando acontece |
 |---|---|
-| `400 Bad Request` | Filtro ou corpo inválido. Nas escritas, o corpo traz o erro por campo: `{"campo": ["mensagem"]}`. Inclui `appointment_type_id` ausente ou de um tipo que o profissional não atende, id de paciente, profissional, tipo ou sala inexistente na sua clínica, `start_at` fora das regras, `notify_patient` com `start_at` no passado, `status` fora de `scheduled`/`confirmed`, `order` desconhecido e corpo vazio no `PATCH`. |
+| `400 Bad Request` | Filtro ou corpo inválido. Nas escritas, o corpo traz o erro por campo: `{"campo": ["mensagem"]}`. Inclui `appointment_type_id` ausente ou de um tipo que o profissional não atende, id de paciente, profissional, tipo ou sala inexistente na sua clínica, `start_at` fora das regras, `notify_patient` com `start_at` no passado, `status` fora de `scheduled`/`confirmed` (chave comum), `amount` negativo (gestão completa) e `order` desconhecido. |
 | `401 Unauthorized` | Chave ausente, revogada ou expirada. |
 | `403 Forbidden` | Chave válida, mas sem o escopo exigido: `appointments:read` para leitura, `appointments:write` para escrita e `notifications:send` para criar com `notify_patient: true`. A mensagem nomeia o escopo que falta. |
 | `404 Not Found` | `id` inexistente ou de outra clínica, em qualquer rota de detalhe: `{"detail": "No appointment with this id in your clinic."}`. Também um cursor inválido ou emitido em outra ordem: `{"detail": "Invalid cursor"}`. |
@@ -315,8 +387,10 @@ As mensagens exatas de cada validação e as regras de formato estão em [Erros]
 | `appointment_status_locked` | O `status` atual não permite a alteração pedida. A resposta pode trazer `fields`, com os nomes dos campos recusados como você os enviou, por exemplo `["start_at"]`. |
 | `appointment_finalized` | O prontuário já foi preenchido; o agendamento está congelado. |
 | `appointment_cancelled` | O agendamento já está cancelado e não aceita alteração. |
-| `appointment_requested` | Solicitação de agendamento online de um paciente; resolva no aplicativo. |
-| `modality_unsupported` | Teleconsulta; a API não altera nem cancela teleconsultas. |
+| `appointment_requested` | Solicitação de agendamento online de um paciente; resolva com [confirmar ou recusar](#solicitações-de-agendamento-online). |
+| `modality_unsupported` | Teleconsulta; a chave comum não altera nem cancela teleconsultas. |
+| `idempotency_in_progress` | Outra chamada com a mesma `Idempotency-Key` ainda está em andamento. Aguarde alguns segundos e repita. |
+| `booking_request_resolved`, `booking_request_expired`, `telehealth_quota_exceeded`, `appointment_not_waiting`, `series_no_free_date` | Veja as seções de [solicitações online](#solicitações-de-agendamento-online), [gestão completa](#gestão-completa-da-agenda) e [teleconsulta](#teleconsulta). |
 | `appointment_historic_conflict` | A troca de profissional foi recusada porque o prontuário já tem conteúdo clínico. |
 | `type_not_offered` | A troca de profissional foi recusada porque o novo profissional não atende o tipo deste agendamento. Veja [`GET /appointment-types?professional_id=`](/tipos-de-atendimento). |
 | `healthplan_conflict` | A troca de profissional foi recusada porque o novo profissional não aceita o convênio deste agendamento. Troque pelo aplicativo, onde o convênio é escolhido de novo. |

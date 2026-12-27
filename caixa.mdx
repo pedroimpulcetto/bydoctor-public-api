@@ -1,19 +1,29 @@
 ---
 title: "Caixa"
-description: "Ler os turnos de caixa de um dia: abertura, pagamentos por forma, sangrias, suprimentos e fechamento. Somente leitura, com o escopo cashier:read."
+description: "Ler os turnos de caixa (abertura, pagamentos por forma, sangrias, suprimentos e fechamento), registrar sangria e suprimento, conferir um caixa fechado e reabri-lo. Escopos cashier:read, cashier:write e cashier:reopen."
 ---
 
-O dia do caixa, como na tela Conferência do aplicativo: quem abriu e fechou cada turno, quanto entrou em cada forma de pagamento, o dinheiro esperado na gaveta e a diferença contada no fechamento.
+O caixa, como na tela Conferência do aplicativo: quem abriu e fechou cada turno, quanto entrou em cada forma de pagamento, o dinheiro esperado na gaveta e a diferença contada no fechamento. Com o escopo de escrita, a chave registra sangrias e suprimentos no turno aberto e confere um caixa já fechado.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
 | `GET` | `/cashier-day` | `cashier:read` | Consultar o caixa de um dia |
+| `GET` | `/cashier-sessions` | `cashier:read` | Listar turnos do caixa |
+| `GET` | `/cashier-sessions/{id}` | `cashier:read` | Consultar um turno |
+| `POST` | `/cashier-sessions/{id}/movements` | `cashier:write` | Registrar sangria ou suprimento |
+| `POST` | `/cashier-movements/{id}/cancel` | `cashier:write` | Cancelar uma sangria ou suprimento |
+| `POST` | `/cashier-sessions/{id}/confer` | `cashier:write` | Conferir um caixa fechado |
+| `POST` | `/cashier-sessions/{id}/reopen` | `cashier:reopen` | Reabrir um caixa fechado. Sai da clínica: marcada como `x-outward` |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `cashier:read` é a área **Caixa** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `cashier:read` é a área **Caixa** do formulário da chave, em **Ver**; `cashier:write` é **Ver e alterar**, e `cashier:reopen` é a caixa à parte **Reabrir um caixa fechado**. Cada escrita exige `cashier:read` na mesma chave, e quem cria a chave precisa poder conferir ou operar o caixa no aplicativo. Uma chave nunca é editada: as escritas e a leitura nova `/cashier-sessions` só existem numa chave criada depois do lançamento, e numa chave antiga a leitura nova responde `403` com `code: key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 </Note>
+
+## Uma chave não abre nem fecha o caixa
+
+Abrir e fechar o caixa, com a contagem da gaveta, continua só no aplicativo: o fechamento precisa de uma pessoa. A API opera sobre um turno que já existe.
 
 O caixa de um dia:
 
@@ -31,6 +41,36 @@ Como fechou o caixa? Os turnos abertos num dia, como a tela Conferência do app:
 | Parâmetro | Obrigatório | Descrição |
 |---|---|---|
 | `date` | Não | O dia, `YYYY-MM-DD`, no fuso da clínica. Sem ele, o dia de hoje. |
+
+## Sangria e suprimento
+
+`POST /cashier-sessions/{id}/movements` registra uma sangria (`type: withdrawal`, sai da gaveta) ou um suprimento (`type: deposit`, entra) no turno aberto.
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7e0b3d94-2f58-4a16-9c8d-1b5e6a4f2d90" \
+  -d '{ "type": "withdrawal", "amount": "300.00", "reason": "Depósito no banco" }' \
+  "https://api.bydoctor.com.br/api/public/v1/cashier-sessions/41/movements"
+```
+
+- `amount` é texto positivo com duas casas, como `"15.00"`. `reason` é obrigatório e nenhuma consulta o devolve.
+- Só o turno aberto de hoje aceita movimentações. Com outro turno, a resposta é `409` com `code: movement_not_editable` e nada é gravado. Um turno aberto de um dia anterior pode ser fechado automaticamente pela verificação, como no aplicativo.
+- A resposta traz o turno com os totais atualizados e, em `movement_id`, a movimentação registrada.
+- `Idempotency-Key` é obrigatório (sem ele, `400`) e funciona como em [Agendamentos](/agendamentos#idempotency-key): repetir a mesma chave não registra uma segunda movimentação.
+
+`POST /cashier-movements/{id}/cancel` cancela a movimentação: ela deixa de contar nos totais e o lançamento contábil é estornado. Nada é apagado. Só vale com o turno aberto; num turno fechado ou numa movimentação já cancelada, a resposta é `409` com `code: movement_not_editable`, e repetir a chamada nunca gera um segundo estorno.
+
+## Conferir e reabrir
+
+`POST /cashier-sessions/{id}/confer` passa um turno de `closed` para `reconciled`. Um turno aberto ou já conferido responde `409` com `code: invalid_session_state`. `note` é opcional e nenhuma consulta a devolve. Quem conferiu não é registrado: `reconciled_by` fica `null` numa conferência feita por chave.
+
+`POST /cashier-sessions/{id}/reopen` exige `cashier:reopen` e o cabeçalho `Idempotency-Key`. A reabertura **descarta** os valores contados no fechamento e a observação do fechamento: o turno volta aberto, com `counts` vazio, e uma pessoa precisa fechá-lo de novo no aplicativo. Se a clínica já tem outro caixa aberto, a resposta é `409` com `code: session_already_open`; num turno aberto, `409` com `code: invalid_session_state`. É uma escrita marcada como `x-outward`, e um cliente MCP pede confirmação antes de chamá-la.
+
+## Listar turnos
+
+`GET /cashier-sessions` lista os turnos do mais recente ao mais antigo, com o mesmo conteúdo de cada turno de `/cashier-day`. `status=open` traz o caixa aberto agora (nenhum, se estiver fechado), e `date_from` e `date_to` filtram o dia de abertura. As listas usam a mesma [paginação por cursor](/agendamentos#paginação-por-cursor) dos agendamentos.
 
 ## O que não é devolvido
 

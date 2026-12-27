@@ -1,6 +1,6 @@
 ---
 title: "Pacientes"
-description: "Encontrar, listar, criar e alterar pacientes para usar nos agendamentos: filtros, campos, minimização de dados e códigos de erro."
+description: "Encontrar, listar, criar e alterar pacientes, inativar, completar o cadastro, responsáveis legais e carteirinhas de convênio: filtros, campos, minimização de dados e códigos de erro."
 ---
 
 O recurso de pacientes existe para uma tarefa: ter o `id` do paciente certo antes de criar um agendamento. Você procura o paciente pelo CPF ou pelo telefone e, se ele não existir, cria o cadastro.
@@ -11,8 +11,15 @@ O recurso de pacientes existe para uma tarefa: ter o `id` do paciente certo ante
 | `GET` | `/patients/{id}` | `patients:read` | Detalhe de um paciente |
 | `POST` | `/patients` | `patients:write` | Cadastra um paciente |
 | `PATCH` | `/patients/{id}` | `patients:write` | Altera campos de um paciente |
+| `POST` | `/patients/{id}/deactivate`, `/reactivate` | `patients:write` | Inativa ou reativa um paciente |
+| `PATCH` | `/patients/{id}/registration` | `patients:write` | Endereço, documentos, origem e opt-out de marketing |
+| `GET` | `/patients/{id}/portal-invite` | `patients:read` | Mensagem do convite do portal, sem enviar |
+| `POST` | `/patients/{id}/send-portal-invite`, `/send-profile-completion` | `notifications:send` e `patients:write` | Envia ao paciente o convite do portal ou o pedido para completar o cadastro |
+| `POST` | `/patients/{id}/profile-completion-link` | `patient_links:create` | Cria o link para o paciente completar o cadastro |
+| `GET` `POST` `PATCH` | `/legal-guardians` | `patients:read` / `patients:write` | Responsáveis legais |
+| `GET` `POST` `PATCH` | `/health-plan-cards` | `patients:read` e `appointments:read` / `patients:write` e `appointments:write` | Carteirinhas de convênio |
 
-Nenhuma rota tem barra final. Não existem `PUT` nem `DELETE`: inativar um paciente é feito no aplicativo.
+Nenhuma rota tem barra final. Não existem `PUT` nem `DELETE`: um paciente nunca é apagado, só inativado (`deactivate`). Responsáveis legais e carteirinhas também não têm remoção. As rotas desta lista que não são `/patients` simples são novas na versão 1.72.49: numa chave criada antes, as leituras respondem `403` `key_predates_operation` e as escritas exigem uma chave nova.
 
 O `id` do paciente é numérico. É o mesmo `patient.id` que aparece nos agendamentos, o valor do filtro `patient_id` e o campo `patient_id` de [`POST /appointments`](/agendamentos#criar-um-agendamento).
 
@@ -125,13 +132,13 @@ Requer o escopo `patients:write`. Responde `201 Created` com o objeto paciente.
 | `cpf` | `string` | não | 11 dígitos, com ou sem pontuação. Os dígitos verificadores são conferidos, e CPFs com todos os dígitos iguais (`999.999.999-99`) são recusados. |
 | `birth_date` | `date` | não | Ano-mês-dia, `YYYY-MM-DD` (`1990-05-10`). Não pode estar no futuro. |
 
-Se outro paciente **da sua clínica** já tem o mesmo CPF, a API responde `409` com `code: "patient_cpf_exists"` e não cria nada. Busque o cadastro existente com `GET /patients?cpf=`. Um CPF cadastrado em outra clínica não interfere e nunca é revelado.
+A API **aceita um CPF que outro paciente da clínica já tem**: não há recusa por CPF repetido (`patient_cpf_exists` não existe mais) e a criação responde `201` normalmente. Por isso, procure antes com `GET /patients?cpf=`, como na receita acima; a API não faz essa conferência por você.
 
 O cabeçalho `Idempotency-Key` funciona como na [criação de agendamentos](/agendamentos#idempotency-key): repetir a mesma requisição com a mesma chave em até 24 horas devolve o paciente já criado, com `Idempotent-Replayed: true`.
 
 ## Alterar um paciente
 
-Requer o escopo `patients:write`. Envie **apenas os campos que mudam**. O corpo vazio responde `400`.
+Requer o escopo `patients:write`. Envie **apenas os campos que mudam**. Um corpo vazio responde `200` com o paciente atual e não grava nada. Um valor igual ao já gravado não é validado de novo.
 
 ```bash
 curl -X PATCH \
@@ -141,9 +148,24 @@ curl -X PATCH \
   "https://api.bydoctor.com.br/api/public/v1/patients/981"
 ```
 
-Os campos são os mesmos da criação, todos opcionais. `null` apaga `phone`, `email`, `cpf` ou `birth_date`; `name` e `gender` não podem ser apagados. Trocar o CPF para um que já pertence a outro paciente da clínica responde `409` `patient_cpf_exists`.
+Os campos são os mesmos da criação, todos opcionais. `null` apaga `phone`, `email`, `cpf` ou `birth_date`; `name` e `gender` não podem ser apagados.
 
 Responde `200 OK` com o objeto atualizado.
+
+## Inativar e reativar
+
+`POST /patients/{id}/deactivate` inativa o paciente: ele sai da lista de ativos, das listas de envio e deixa de receber envios agendados e campanhas, e o cadastro continua. O corpo aceita `reason` (opcional), que é gravado e não volta em nenhuma resposta. `POST /patients/{id}/reactivate` o reativa e apaga o motivo. Ambas respondem `200` com o paciente e podem ser repetidas.
+
+## Cadastro, convite e link do paciente
+
+- `PATCH /patients/{id}/registration` altera endereço (`address`, `number_address`, `complement`, `neighborhood`, `postal_code`, `city`, `state`), `rg`, `cns`, `prontuario_municipal`, `origin` e `whatsapp_marketing_opt_out` (`true` ou `false`, não aceita `null`; `false` volta a permitir marketing por WhatsApp). `null` ou `""` apaga os demais. Esses dados são gravados e nunca voltam nas respostas. `state` aceita a sigla da UF ou o nome do estado.
+- `send-portal-invite` e `send-profile-completion` mandam a mensagem por WhatsApp, exigem `Idempotency-Key` e respondem `201` assim que a mensagem entra na fila, mesmo que o paciente não possa recebê-la; o resultado aparece em [`GET /messages`](/mensagens). Fila indisponível: `503` `send_unavailable`. O link do pedido de cadastro não volta na resposta.
+- `profile-completion-link` devolve o link, válido por até 48 horas (`expires_at`). Quem o tem altera os dados cadastrais do paciente: trate-o como senha. Repetir devolve o mesmo link enquanto vale.
+- O envio do pedido de cadastro exige também `patient_links:create`, porque o link dá acesso aos dados cadastrais.
+
+## Responsáveis legais e carteirinhas
+
+`/legal-guardians` (`patient_id`, `name`, `relationship`, `phone`, `primary`, mais `cpf`, `rg` e `email`, que são gravados e nunca voltam) e `/health-plan-cards` (`patient_id`, `health_plan_id`, `product`, `valid_until`, `active`, mais `card_number` e `holder_name`, que nunca voltam) têm lista, detalhe, `POST` e `PATCH`, com filtros `patient_id` e `updated_since`. O telefone do responsável principal recebe as mensagens de um paciente sem celular. Só há uma carteirinha ativa por paciente e convênio (`400` em `health_plan_id`). Nem o responsável nem a carteirinha mudam de paciente (`patient_id` é recusado no `PATCH`). As escritas pedem `Idempotency-Key` na criação, como as outras.
 
 ## Webhooks
 
@@ -165,10 +187,9 @@ As mensagens exatas de cada validação estão em [Erros](/erros#pacientes).
 
 | Código | Quando acontece |
 |---|---|
-| `400 Bad Request` | Filtro ou corpo inválido, com o erro por campo e o que é aceito, por exemplo `{"gender": ["This field is required. Use one of: M, F, O."]}`. Inclui campo obrigatório ausente, CPF, telefone, e-mail ou data inválidos e corpo vazio no `PATCH`. |
+| `400 Bad Request` | Filtro ou corpo inválido, com o erro por campo e o que é aceito, por exemplo `{"gender": ["This field is required. Use one of: M, F, O."]}`. Inclui campo obrigatório ausente e CPF, telefone, e-mail ou data inválidos. Só o primeiro campo inválido é informado. |
 | `401 Unauthorized` | Chave ausente, revogada ou expirada. |
 | `403 Forbidden` | Chave sem o escopo da rota (`patients:read` ou `patients:write`). Chaves criadas antes dos pacientes existirem não têm esses escopos: crie uma chave nova. |
 | `404 Not Found` | `id` inexistente ou de outra clínica: `{"detail": "No patient with this id in your clinic."}`. |
-| `409 Conflict` | `code: "patient_cpf_exists"`: outro paciente da clínica já tem este CPF. |
 | `422 Unprocessable Entity` | `Idempotency-Key` reutilizada com outro corpo ou em outro endpoint (`code: "idempotency_key_reused"`). |
 | `429 Too Many Requests` | Limite de requisições excedido. Todas as rotas compartilham os limites da chave, e as escritas contam também em um limite próprio. Veja [Autenticação](/autenticacao#limites-de-uso-rate-limits). |

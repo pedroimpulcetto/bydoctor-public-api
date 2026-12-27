@@ -1,24 +1,36 @@
 ---
 title: "Faturamento de convênios"
-description: "Ler guias, lotes e demonstrativos TISS, com valores cobrados, aceitos e glosados. Somente leitura, com o escopo insurance_billing:read."
+description: "Ler guias, lotes e demonstrativos TISS, com valores cobrados, aceitos e glosados, e montar e fechar lotes, lançar e aplicar demonstrativos, completar guias e configurar o TISS. Escopos insurance_billing:read, insurance_billing:write e insurance_billing:submit."
 ---
 
-O caminho da cobrança de um convênio: a **guia** é a cobrança de um atendimento, o **lote** reúne as guias enviadas ao convênio e o **demonstrativo** é a resposta, com o que foi aceito e o que foi glosado.
+O caminho da cobrança de um convênio: a **guia** é a cobrança de um atendimento, o **lote** reúne as guias enviadas ao convênio e o **demonstrativo** é a resposta, com o que foi aceito e o que foi glosado. Com os escopos de escrita, a chave completa guias, monta e fecha lotes, registra o envio, lança e aplica demonstrativos e mantém a configuração TISS.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
-| `GET` | `/tiss-batches` | `insurance_billing:read` | Listar lotes TISS |
-| `GET` | `/tiss-batches/{id}` | `insurance_billing:read` | Consultar um lote TISS |
-| `GET` | `/tiss-guides` | `insurance_billing:read` | Listar guias TISS |
-| `GET` | `/tiss-guides/{id}` | `insurance_billing:read` | Consultar uma guia TISS |
-| `GET` | `/tiss-statements` | `insurance_billing:read` | Listar demonstrativos TISS |
-| `GET` | `/tiss-statements/{id}` | `insurance_billing:read` | Consultar um demonstrativo TISS |
+| `GET` | `/tiss-batches`, `/tiss-batches/{id}` | `insurance_billing:read` | Listar e consultar lotes |
+| `GET` | `/tiss-guides`, `/tiss-guides/{id}` | `insurance_billing:read` | Listar e consultar guias |
+| `GET` | `/tiss-statements`, `/tiss-statements/{id}` | `insurance_billing:read` | Listar e consultar demonstrativos |
+| `GET` | `/tiss-denials` | `insurance_billing:read` | Resumo de glosas do período |
+| `GET` | `/tiss-payer-configs`, `/tiss-procedure-prices`, `/tiss-provider-profiles`, `/tiss-type-mappings` (e `/{id}`) | `insurance_billing:read` | Configuração TISS |
+| `POST` | `/tiss-batches` | `insurance_billing:write` | Montar um lote com as guias `ready` |
+| `POST` | `/tiss-batches/{id}/close` | `insurance_billing:write` | Fechar o lote: gera e valida o XML |
+| `POST` | `/tiss-batches/{id}/send` | `insurance_billing:submit` | Registrar o envio do lote. Sai da clínica |
+| `PATCH` | `/tiss-guides/{id}` | `insurance_billing:write` | Completar a autorização de uma guia |
+| `POST` | `/tiss-guides/{id}/recalculate` | `insurance_billing:write` | Recalcular a guia a partir da configuração |
+| `POST` | `/tiss-statements` | `insurance_billing:write` | Lançar um demonstrativo à mão |
+| `POST` | `/tiss-statements/{id}/apply` | `insurance_billing:write` | Aplicar o demonstrativo às guias e às contas a receber |
+| `POST` | `/tiss-statements/{id}/write-off` | `insurance_billing:write` | Dar uma glosa como perdida |
+| `POST`, `PATCH` | `/tiss-payer-configs`, `/tiss-procedure-prices`, `/tiss-provider-profiles`, `/tiss-type-mappings` (e `/{id}`) | `insurance_billing:write` | Criar e alterar a configuração TISS |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `insurance_billing:read` é a área **Faturamento de convênios** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `insurance_billing:read` é a área **Faturamento de convênios** do formulário da chave, em **Ver**; `insurance_billing:write` é **Ver e alterar**, e `insurance_billing:submit` é a caixa à parte **Registrar o envio de lotes aos convênios**, marcada como `x-outward`. Cada escrita exige `insurance_billing:read` na mesma chave, e quem cria a chave precisa das permissões de faturamento no aplicativo. Uma chave nunca é editada: as escritas e as leituras novas (`/tiss-denials` e as de configuração) só existem numa chave criada depois do lançamento, e numa chave antiga a leitura nova responde `403` com `code: key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 </Note>
+
+<Warning>
+  A API não transmite nada ao convênio. `close` gera o XML TISS 4.03.00 e o valida contra o esquema da ANS, e a clínica envia o arquivo no portal do convênio. `send` só **registra** o protocolo que o convênio deu, torna o lote imutável, marca as guias como enviadas e cria uma conta a receber por guia. O XML não é devolvido pela API: baixe-o no aplicativo.
+</Warning>
 
 Um demonstrativo `analysis` diz o que o convênio aceitou; só o `payment` diz o que ele pagou. O mesmo lote costuma ter os dois, então some um tipo só.
 
@@ -28,6 +40,72 @@ As guias glosadas por inteiro desde um dia:
 curl "https://api.bydoctor.com.br/api/public/v1/tiss-guides?status=denied&date_from=2026-12-01" \
   -H "Authorization: Bearer bd_live_<id>.<secret>"
 ```
+
+## Montar, fechar e registrar o envio de um lote
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -d '{ "health_plan_id": 7, "type": "consultation", "month": "2026-12-01" }' \
+  "https://api.bydoctor.com.br/api/public/v1/tiss-batches"
+```
+
+`POST /tiss-batches` agrupa as guias `ready` do convênio, do tipo (`consultation` ou `sp_sadt`) e do mês num lote `open`, com até 100 guias de um único código de prestador (`provider_code`, ou o da guia mais antiga). As guias passam a `in_batch`. Sem guia pronta, `409` com `code: batch_empty`; sem código de prestador, `409` com `code: provider_code_missing`; convênio sem configuração TISS, `400` em `health_plan_id`.
+
+`POST /tiss-batches/{id}/close` congela o arquivo e o hash. Um lote que não está `open` responde `409` com `code: batch_not_open`. Um lote que não passa nas validações (CNES, perfil do prestador, versão TISS, esquema XML, códigos de prestador) responde `409` com o código da causa e continua `open`.
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer bd_live_xxxxxxxx.yyyy" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3f9a1c64-8e02-4b7d-a5c1-6d0e2f8b9a47" \
+  -d '{ "protocol": "2026120012345", "sent_on": "2026-12-28" }' \
+  "https://api.bydoctor.com.br/api/public/v1/tiss-batches/31/send"
+```
+
+`protocol` é obrigatório, até 40 caracteres; `sent_on` fica entre 1900-01-01 e 2100-12-31. Um lote que não está `closed` responde `409` com `code: batch_not_closed`. Competência em mês contábil fechado responde `409` com `code: period_closed`; uma recusa das regras financeiras da clínica, `409` com `code: finance_refused`; e um lançamento recusado pelo plano de contas, `409` com `code: ledger_refused`.
+
+## Completar uma guia
+
+`PATCH /tiss-guides/{id}` altera só os campos enviados: `insurer_number`, `authorization_password`, `authorized_on`, `authorization_valid_until` e `provider_code`. Com a autorização completa, o rascunho passa a `ready` sozinho, como no aplicativo. A senha nunca é devolvida. Procedimentos e dados clínicos ficam no aplicativo. Uma guia em lote ou cancelada responde `409` com `code: guia_locked`. `POST /tiss-guides/{id}/recalculate` reescreve o procedimento da guia com o mapeamento do tipo de atendimento, a tabela de preços e o conselho e CBO do profissional de hoje; só vale para guias `draft` ou `ready` com agendamento (`guia_locked` ou `guia_not_recalculable` nas demais), e repetir dá a mesma guia.
+
+## Demonstrativos e glosas
+
+`POST /tiss-statements` registra à mão a resposta de um convênio, como o "Lançar retorno" do aplicativo. **Nada chega às guias nem às contas a receber** até `POST /tiss-statements/{id}/apply`.
+
+```json
+{
+  "health_plan_id": 7,
+  "batch_id": 31,
+  "type": "payment",
+  "issued_on": "2026-12-20",
+  "paid_on": "2026-12-22",
+  "bank_account_id": 3,
+  "protocol": "2026120012345",
+  "guides": [
+    { "guide_number": "1042", "presented_amount": "150.00", "approved_amount": "120.00", "denied_amount": "30.00", "denial_code": "1801" }
+  ]
+}
+```
+
+`guides` aceita até 500 linhas, e `guide_number` e `approved_amount` são obrigatórios em cada uma. Valores têm até duas casas, em texto, e nunca são arredondados. O texto do motivo da glosa não é aceito (só o código). Convênio, lote ou conta que não são da clínica respondem `400` no campo; nenhuma guia ou valor negativo, `400` em `guides`.
+
+`apply` grava o resultado de cada guia e, num `payment`, baixa as contas a receber na conta bancária do demonstrativo e calcula o repasse. Só vale uma vez (`statement_already_applied`). Um `payment` sem conta responde `bank_account_required`; uma linha acima do saldo em aberto, `finance_refused`; um mês fechado, `period_closed`; um lançamento recusado pelo plano de contas, `ledger_refused`. Todas são `409` com esse `code`.
+
+`POST /tiss-statements/{id}/write-off` (`guide_id`) desiste do saldo glosado de uma guia depois de um recurso perdido: fecha a conta a receber sem entrada de dinheiro. Aplique o demonstrativo primeiro, e a guia deve ser citada uma única vez nele (`400` em `guide_id`). Os `409` possíveis são `no_denial_to_write_off`, `no_open_receivable`, `denial_already_written_off`, `statement_line_unmatched`, `bank_account_required`, `finance_refused`, `period_closed` e `ledger_refused`.
+
+`GET /tiss-denials?date_from=&date_to=` devolve o painel de glosas do aplicativo: totais, taxa de glosa, os 10 códigos que mais custaram e a taxa de cada convênio. Conta só demonstrativos já aplicados, por até 366 dias.
+
+## Configuração TISS
+
+`/tiss-payer-configs` (registro ANS, código do prestador, versão, prazo de pagamento e portal de cada convênio; um convênio tem uma só configuração, e repetir responde `400`), `/tiss-procedure-prices` (o valor que um convênio paga por um código TUSS; o valor não pode ser negativo), `/tiss-type-mappings` (em que código TUSS cada tipo de consulta é faturado, padrão ou por convênio) e `/tiss-provider-profiles` (CNES, código IBGE e pessoa física ou jurídica da clínica; no máximo um). Criar o perfil de prestador **liga o faturamento de convênios**, como no aplicativo: o módulo fica ligado em Módulos da clínica, e as guias passam a ser geradas quando um atendimento de convênio é marcado como atendido. Nada disso se apaga pela API: um preço se desativa com `{"active": false}`.
+
+## Regras de escrita
+
+- **Idempotency-Key.** Funciona como em [Agendamentos](/agendamentos#idempotency-key): até 255 caracteres, vale 24 horas, a repetição devolve a resposta guardada (`Idempotent-Replayed: true`), e uma chave com corpo diferente ou em outra rota responde `422`. É **obrigatório** (sem ele, `400`) em `send`, `POST /tiss-statements`, `apply` e `write-off`. É opcional ao criar lotes e a configuração TISS.
+- **Dinheiro** é texto com duas casas decimais (`"150.00"`).
+- **Mês fechado.** Uma escrita que lança no financeiro num mês contábil fechado responde `409` com `code: period_closed`.
 
 ## Listar lotes TISS
 

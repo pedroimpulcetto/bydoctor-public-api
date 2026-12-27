@@ -1,25 +1,35 @@
 ---
 title: "Estoque"
-description: "Ler produtos, saldos, lotes, validade, movimentações, entradas e fornecedores. Somente leitura, com o escopo stock:read."
+description: "Ler e alterar produtos, saldos, lotes, validade, entradas, movimentações, fornecedores, fichas técnicas e o consumo dos atendimentos. Escopos stock:read e stock:write."
 ---
 
-A posição do estoque calculada na hora: saldo, valor, lotes, validade e os alertas de cada produto, mais tudo o que entrou e saiu. Quantidades e valores são texto, para não perder casas decimais.
+A posição do estoque calculada na hora: saldo, valor, lotes, validade e os alertas de cada produto, mais tudo o que entrou e saiu. Com `stock:write`, a chave também cadastra produtos e fornecedores, lança entradas e movimentações, estorna e registra o consumo dos atendimentos. Quantidades e valores são texto, para não perder casas decimais.
 
 | Método | Rota | Escopo | Descrição |
 |---|---|---|---|
-| `GET` | `/procedure-materials` | `stock:read` | Listar materiais por procedimento |
-| `GET` | `/products` | `stock:read` | Listar produtos e saldos |
-| `GET` | `/products/{id}` | `stock:read` | Consultar um produto |
-| `GET` | `/stock-entries` | `stock:read` | Listar entradas de estoque |
-| `GET` | `/stock-movements` | `stock:read` | Listar movimentações de estoque |
+| `GET` | `/products`, `/products/{id}` | `stock:read` | Produtos e saldos |
+| `GET` | `/products/{id}/lots` | `stock:read` | Lotes de um produto |
+| `GET` | `/product-categories` | `stock:read` | Categorias usadas pelos produtos |
+| `GET` | `/stock-entries` | `stock:read` | Entradas de estoque |
+| `GET` | `/stock-movements` | `stock:read` | Movimentações de estoque |
 | `GET` | `/stock-summary` | `stock:read` | Resumo do estoque |
-| `GET` | `/suppliers` | `stock:read` | Listar fornecedores |
+| `GET` | `/suppliers` | `stock:read` | Fornecedores |
+| `GET` | `/procedure-materials` | `stock:read` | Fichas técnicas (materiais por procedimento) |
+| `POST` `PATCH` `DELETE` | `/products`, `/products/{id}` | `stock:write` | Cadastrar, alterar e remover produtos |
+| `POST` `PATCH` | `/suppliers`, `/suppliers/{id}` | `stock:write` | Cadastrar e alterar fornecedores |
+| `POST` | `/stock-entries`, `/stock-entries/{id}/cancel` | `stock:write` | Lançar e cancelar uma entrada de compra |
+| `POST` | `/stock-movements`, `/stock-movements/{id}/reverse` | `stock:write` | Lançar e estornar uma movimentação |
+| `POST` `PATCH` `DELETE` | `/procedure-materials`, `/procedure-materials/{id}` | `stock:write` | Cadastrar, alterar e remover fichas técnicas |
+| `GET` | `/stock-consumptions/pending`, `/stock-consumptions/proposal` | `stock:write` | Atendimentos com consumo pendente e o consumo sugerido |
+| `POST` | `/stock-consumptions` | `stock:write` | Registrar o consumo de um atendimento |
 
-Nenhuma rota tem barra final. Não há escrita nem eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
+Nenhuma rota tem barra final. Não há eventos de [webhook](/webhooks) nesta área. Os campos de cada resposta estão na **Referência da API**.
 
 <Note>
-  `stock:read` é a área **Estoque** do formulário da chave. Só quem já vê essa área no aplicativo pode liberá-la, e uma chave existente nunca a ganha: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+  `stock:read` é a área **Estoque** do formulário da chave, e **Ver e alterar** acrescenta `stock:write`, que exige `stock:read` na mesma chave. Só quem já tem as permissões de estoque no aplicativo pode liberá-las, e uma chave existente nunca as ganha: crie uma chave nova. As rotas novas de leitura (`/products/{id}/lots`, `/product-categories`) respondem `403` `key_predates_operation` numa chave criada antes de 27/12/2026. Veja [Escopos](/autenticacao#escopos).
 </Note>
+
+Nenhuma escrita desta área sai da clínica: o estoque é interno e nada é enviado a pacientes.
 
 O que está abaixo do mínimo:
 
@@ -105,6 +115,61 @@ Os fornecedores do estoque, com CNPJ e contato.
 | Parâmetro | Obrigatório | Descrição |
 |---|---|---|
 | `is_active` | Não | `true` só ativos, `false` só inativos. Omitido, os dois. |
+
+## Escrever no estoque
+
+Nada é apagado: remover um produto, uma ficha técnica ou cancelar uma entrada sai das listas e guarda o histórico. Estoque nunca é editado por saldo: o saldo vem de entradas, saldo inicial, ajustes e consumo.
+
+### Produtos e fornecedores
+
+- `POST /products` cadastra o produto **sem saldo**. O `code` e o `barcode`, se enviados, não repetem os de outro produto da clínica. A resposta é o produto, como em `GET /products/{id}`.
+- `PATCH /products/{id}` altera só os campos enviados; `null` limpa os que aceitam. O controle de lote (`track_lots`) não pode ser desligado num produto que já teve movimentos. Para pausar o produto, envie `is_active: false`.
+- `DELETE /products/{id}` responde `409` se o produto tem movimentos ou está numa ficha técnica. Pause-o em vez disso.
+- `POST /suppliers` e `PATCH /suppliers/{id}`: o `cnpj`, se enviado, tem 14 dígitos (com ou sem pontuação) e não repete o de outro fornecedor. Um `cnpj` vazio no `PATCH` apaga o CNPJ.
+
+### Entradas de compra
+
+`POST /stock-entries` lança uma compra recebida: aumenta o saldo de cada item e abre os lotes. Com total maior que zero, exige `payable.due_date` e abre uma conta a pagar (`payable_id`). Essa conta é paga pelas operações de contas a pagar do [financeiro](/financeiro), não aqui.
+
+```bash
+curl -X POST "https://api.bydoctor.com.br/api/public/v1/stock-entries" \
+  -H "Authorization: Bearer bd_live_<id>.<secret>" \
+  -H "Idempotency-Key: 8d1f6a4e-7b0c-4c55-9a52-6c3a1f0e2b77" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "received_on": "2026-12-20",
+    "supplier_id": 7,
+    "document_number": "NF 1234",
+    "items": [{ "product_id": 12, "quantity": "10", "unit_cost": "25.00", "lot_code": "L2026-12", "expiry_date": "2027-12-31" }],
+    "payable": { "due_date": "2027-01-20" }
+  }'
+```
+
+`POST /stock-entries/{id}/cancel` estorna todos os itens, cancela a conta a pagar e marca a entrada como `cancelled`. Recusas `409`: `entry_cancelled`, `entry_consumed` (o estoque já foi usado: lance um ajuste), `entry_settled` (a conta já tem pagamento), `entry_not_cancellable` e `period_closed`.
+
+### Movimentações
+
+`POST /stock-movements` lança uma saída por uso interno (`kind: "withdrawal"`, quantidade positiva), um ajuste (`adjustment`, com sinal e `reason`) ou um saldo inicial (`opening_balance`, com `unit_cost`; `lot_code` abre o lote). Recusas `409`: `insufficient_stock`, `lot_required`, `no_cost_history`, `period_closed`. Um `lot_id` de outro produto responde `400` em `lot_id`.
+
+`POST /stock-movements/{id}/reverse` cria a movimentação inversa (`reversal`) e desfaz o lançamento contábil. Não estorna a linha de uma entrada de compra (`entry_line_reversal`: cancele a entrada), o consumo de um atendimento (`consumption_reversal`, `record_consumption_reversal`), uma venda (`sale_reversal`), uma movimentação já estornada (`already_reversed`) nem um estorno (`reversal_of_reversal`). Todas respondem `409`.
+
+### Fichas técnicas e consumo dos atendimentos
+
+`/procedure-materials` guarda, por tipo de atendimento **ou** por serviço (nunca os dois; cada um tem uma só ficha), o que cada unidade consome. No `PATCH`, os `items` enviados **substituem** a lista inteira; o que já foi consumido não muda.
+
+O consumo de um atendimento realizado tem três passos:
+
+1. `GET /stock-consumptions/pending` lista os atendimentos realizados, de qualquer profissional, cuja ficha pede material e cujo consumo ninguém registrou nem dispensou. Não traz o paciente. Aceita `days` e `professional_id`.
+2. `GET /stock-consumptions/proposal?appointment_id=` devolve o que a ficha diz que foi consumido, com o saldo utilizável de cada produto e sem custos. Produto já aplicado por injetáveis não é proposto. Atendimento não realizado responde `409` `appointment_not_completed`.
+3. `POST /stock-consumptions` registra o consumo: cada item sai ao custo médio. Há um registro por atendimento (`409` `consumption_already_recorded`). `skipped: true` dispensa o consumo sem tirar nada do estoque. O saldo pode ficar negativo: falta de estoque não recusa o consumo. Outras recusas `409`: `lot_required`, `lot_expired`, `period_closed`.
+
+As três rotas pedem `stock:write`, inclusive as duas leituras.
+
+### Regras comuns
+
+- `Idempotency-Key` é **obrigatório** em `POST /stock-entries`, `POST /stock-movements`, `POST /stock-consumptions` e nos cancelamentos e estornos; repetir a chamada com a mesma chave não lança duas vezes. Nas demais criações ele é opcional, mas recomendado.
+- `PATCH` altera só os campos enviados.
+- Um período contábil fechado recusa entradas, movimentações e consumo com `409` `period_closed`.
 
 ## O que não é devolvido
 

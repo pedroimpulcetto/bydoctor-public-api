@@ -10,12 +10,13 @@ Um bloqueio de agenda marca um dia inteiro ou um intervalo em que o profissional
 | `GET` | `/calendar-blocks` | `appointments:read` | Lista os bloqueios ativos, com filtros e paginação |
 | `GET` | `/calendar-blocks/{id}` | `appointments:read` | Detalhe de um bloqueio, ativo ou desativado |
 | `POST` | `/calendar-blocks` | `calendar_blocks:write` | Cria um bloqueio |
-| `PATCH` | `/calendar-blocks/{id}` | `calendar_blocks:write` | Altera campos de um bloqueio ativo |
+| `PATCH` | `/calendar-blocks/{id}` | `calendar_blocks:write` | Altera campos de um bloqueio, ativo ou não |
 | `POST` | `/calendar-blocks/{id}/deactivate` | `calendar_blocks:write` | Desativa um bloqueio |
+| `POST` | `/calendar-blocks/{id}/deactivate-series` | `calendar_blocks:write` | Desativa todos os bloqueios de uma série |
 
 Nenhuma rota tem barra final. Não existem `PUT` nem `DELETE`: um bloqueio que não vale mais é **desativado**, e continua consultável pelo `id`. Veja [Desativar um bloqueio](#desativar-um-bloqueio).
 
-O escopo `calendar_blocks:write` é concedido por chave, na criação. Chaves criadas antes dele existir não o têm: crie uma chave nova. Veja [Escopos](/autenticacao#escopos).
+O escopo `calendar_blocks:write` é concedido por chave, na criação, junto com `appointments:read`. Uma chave nunca é editada: se ela não o tem, crie uma chave nova. `deactivate-series` é novo na versão 1.72.49: numa chave criada antes, responde `403` com `key_predates_operation`. Veja [Escopos](/autenticacao#escopos).
 
 ## O objeto bloqueio
 
@@ -37,7 +38,7 @@ O escopo `calendar_blocks:write` é concedido por chave, na criação. Chaves cr
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `id` | `integer` | Identificador do bloqueio. |
-| `professional_id` | `integer` | O profissional bloqueado. É o mesmo `id` de [`GET /professionals`](/profissionais). |
+| `professional_id` | `integer` | Dono da agenda bloqueada. Para quem atende, é o mesmo `id` de [`GET /professionals`](/profissionais). |
 | `active` | `boolean` | `false` quando o bloqueio foi desativado. Um bloqueio desativado não impede agendamentos. |
 | `type` | `string` | `full_day` bloqueia o dia todo. `time_range` bloqueia de `start_time` a `end_time`. |
 | `date` | `date` | Dia do bloqueio, `YYYY-MM-DD`. |
@@ -98,9 +99,9 @@ curl -X POST \
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `professional_id` | `integer` | sim | `id` de um profissional ativo da clínica que atende pacientes. |
-| `type` | `string` | sim | `full_day` ou `time_range`. |
-| `date` | `date` | sim | Dia do bloqueio, `YYYY-MM-DD`. Aceito de hoje até dois anos à frente. |
+| `professional_id` | `integer` | sim | `id` de um membro ativo da clínica, em cuja agenda o bloqueio fica. |
+| `type` | `string` | não | `full_day` ou `time_range`. Sem `type`, o bloqueio é `full_day`. |
+| `date` | `date` | sim | Dia do bloqueio, `YYYY-MM-DD`. Qualquer data é aceita, sem janela. |
 | `start_time` | `time` | em `time_range` | Início do intervalo, `HH:MM`. Precisa ser antes de `end_time`. |
 | `end_time` | `time` | em `time_range` | Fim do intervalo, `HH:MM`. |
 | `reason` | `string` | não | Motivo, até 500 caracteres. |
@@ -139,7 +140,7 @@ curl -X PATCH \
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `type` | `string` | `full_day` ou `time_range`. Mudar para `time_range` exige `start_time` e `end_time` na mesma requisição. Mudar para `full_day` limpa os dois horários. |
-| `date` | `date` | Novo dia, de hoje até dois anos à frente. |
+| `date` | `date` | Novo dia. |
 | `start_time` | `time` | Novo início, `HH:MM`. `null` é ignorado: o valor atual fica. |
 | `end_time` | `time` | Novo fim, `HH:MM`. `null` é ignorado: o valor atual fica. |
 | `reason` | `string` ou `null` | Novo motivo, até 500 caracteres. `null` limpa o motivo. |
@@ -148,15 +149,9 @@ Regras da alteração:
 
 - Num bloqueio `full_day`, `start_time` e `end_time` enviados são ignorados.
 - O profissional do bloqueio não muda pela API. `professional_id` não é um campo do `PATCH`.
-- `active` não é um campo do `PATCH`. Um corpo só com `{"active": true}` responde `400` com `Send at least one field to change.`, como um corpo vazio.
-- Um bloqueio desativado não aceita nenhuma alteração: a API responde `409` com `code: "calendar_block_inactive"`.
-
-```json
-{
-  "code": "calendar_block_inactive",
-  "detail": "This calendar block is deactivated. Reactivate it in the ByDoctor app to change it."
-}
-```
+- `active` não é um campo do `PATCH`: a API não reativa bloqueios.
+- Um bloqueio desativado também pode ser alterado e continua desativado. Só o aplicativo o reativa.
+- Um corpo vazio responde `200` com o objeto atual e não grava nada.
 
 ## Desativar um bloqueio
 
@@ -178,6 +173,10 @@ A chamada é **idempotente**: desativar um bloqueio já desativado responde `200
 
 A API não reativa bloqueios. Só a clínica reativa um bloqueio, pelo aplicativo. Se você desativou por engano, crie um bloqueio novo.
 
+### Desativar uma série
+
+`POST /calendar-blocks/{id}/deactivate-series` desativa todos os bloqueios da série do bloqueio `{id}` (qualquer um da série serve), de qualquer profissional da clínica. Não recebe corpo. Responde `{"blocks": [...]}` com a série inteira em ordem de data, todos com `active: false`. É idempotente e envia `calendar_block.deactivated` uma vez por bloqueio que mudou. Um bloqueio que não faz parte de uma série responde `409` com `code: "block_not_in_series"`: use `deactivate`.
+
 ## Webhooks
 
 Três eventos acompanham os bloqueios, venha a mudança da API ou do aplicativo: `calendar_block.created`, `calendar_block.updated` e `calendar_block.deactivated`. O campo `data` do evento é o objeto bloqueio desta página. Reativar um bloqueio no aplicativo chega como `calendar_block.updated`, com `active: true`. Veja [Webhooks](/webhooks#tipos-de-evento).
@@ -190,7 +189,7 @@ Três eventos acompanham os bloqueios, venha a mudança da API ou do aplicativo:
 | `401 Unauthorized` | Chave ausente, revogada ou expirada. |
 | `403 Forbidden` | Chave sem o escopo da rota: `appointments:read` para leitura, `calendar_blocks:write` para escrita. A mensagem nomeia o escopo que falta. |
 | `404 Not Found` | `id` inexistente ou de outra clínica: `{"detail": "No calendar block with this id in your clinic."}`. |
-| `409 Conflict` | `code: "calendar_block_inactive"`: o bloqueio está desativado e não aceita alteração. |
+| `409 Conflict` | `code: "block_not_in_series"`, em `deactivate-series` num bloqueio que não é de série. |
 | `422 Unprocessable Entity` | `Idempotency-Key` reutilizada com outro corpo ou em outro endpoint (`code: "idempotency_key_reused"`). |
 | `429 Too Many Requests` | Limite de requisições excedido. As escritas têm um limite próprio; veja [Autenticação](/autenticacao#limites-de-uso-rate-limits). |
 
@@ -198,10 +197,7 @@ Três eventos acompanham os bloqueios, venha a mudança da API ou do aplicativo:
 
 | Campo | Mensagem | Como resolver |
 |---|---|---|
-| `professional_id` | `No active professional with this id in your clinic. List them with GET /professionals.` | Veja [Profissionais](/profissionais). |
-| `type` | `This field is required. Use one of: full_day, time_range.` | Obrigatório na criação. |
+| `professional_id` | `No active member with this id in your clinic.` | O `id` não é de um membro ativo da clínica. Veja [Profissionais](/profissionais). |
 | `type` | `"X" is not a valid choice. Use one of: full_day, time_range.` | Só esses dois valores existem. |
-| `date` | `date must be between AAAA-MM-DD and AAAA-MM-DD (today to two years ahead).` | A mensagem traz as datas-limite do dia. |
 | `start_time` | `start_time and end_time are required for time_range blocks.` | Envie os dois horários em um bloqueio `time_range`. |
 | `start_time` | `start_time must be before end_time.` | Corrija a ordem dos horários. |
-| `non_field_errors` | `Send at least one field to change.` | `PATCH` com corpo vazio, ou só com campos que o `PATCH` não aceita. |
